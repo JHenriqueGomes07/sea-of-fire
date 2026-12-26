@@ -4,7 +4,7 @@ import { livroAberto } from './livro.js';
 import { THREE, U, Q, V3, camera, conjunto, remenda, sombreia } from './nucleo.js';
 import { PIR, qv, qde, qm } from './pirata.js';
 import { leGente, Boneco } from './gente.js';
-import { toca, SOM } from './som.js';
+import { toca, SOM, naFolha } from './som.js';
 import { visto } from './andar.js';
 import { JOG } from './jogador.js';
 import { LUGAR } from './mundo.js';
@@ -83,7 +83,7 @@ export class Gente {
   /** coisas na mão: aparecem com o jeito que usa */
   traz() { const q = this.jeito && JEITO[this.jeito.k]; if (this.obj) { this.pai.remove(this.obj); this.b.g.remove(this.obj); this.obj = null; } if (q && q.obj) { this.obj = q.obj(this); if (this.obj) this.b.g.add(this.obj); } }
   /** fala com voz e boca mexendo; k: qual fala (ola, compra, sim…) */
-  diz(k, v = 1) { if (this.falaT > .1 && k === this.falou) return; const n = this.quem + '_' + k, F = SOM.folhas.vozes, voz = toca(F && F.g[n] ? 'vozes' : 'cenas', n, { segue: () => this.cabeca(_d), ref: this.alcance || 6, v, var: 0 }); this.falou = k; this.falaT = this.falaL = voz && SOM.ctx ? max(.6, voz.fim - SOM.ctx.currentTime) : 1.3; }
+  diz(k, v = 1) { if (this.falaT > .1 && k === this.falou) return; const n = this.quem + '_' + k, voz = toca(naFolha('vozes', n) ? 'vozes' : 'cenas', n, { segue: () => this.cabeca(_d), ref: this.alcance || 6, v, var: 0 }); this.falou = k; this.falaT = this.falaL = voz && SOM.ctx ? max(.6, voz.fim - SOM.ctx.currentTime) : 1.3; }
   /** só mexe a boca por d segundos: a voz é tocada pela cena */
   mexe(d) { this.falou = ''; this.falaT = this.falaL = max(.3, d); }
   /** lugar da cabeça no mundo */

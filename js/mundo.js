@@ -1,11 +1,11 @@
 // Mundo: alturas do terreno, tempo de chegada das ondas e tipo de chão da ilha onde o pirata está.
 // Cada ilha tem o seu mapa de 512 m x 512 m, sempre com o centro da ilha no ponto (0,0). Quando o navio troca de ilha, o mapa troca junto (veja mapa.js).
-import { THREE, U, imagem, pixels, dados } from './nucleo.js';
+import { THREE, U, imagem, pixels, dados, solta } from './nucleo.js';
 export const TAM = 512; const HA = -34, HB = 110, TA = -10, TB = 90, F = THREE.DataUtils.toHalfFloat;
 /** mapa de n x n pontos: H altura, T chegada da onda, S mata (0 areia, 1 mata), A sombra em terra e, onde é fundo, o quanto o mar é aberto (0 abrigado, 1 aberto) */
 export const novoMapa = (n) => ({ n, H: new Float32Array(n * n), T: new Float32Array(n * n), S: new Float32Array(n * n), A: new Float32Array(n * n), tex: null });
 export const FUNDO_ABRE = -.8; // mais fundo que isto, o quarto número do mapa diz o quanto o mar é aberto
-export function texturaDoMapa(m, d = new Uint16Array(m.n * m.n * 4)) { const t = new THREE.DataTexture(d, m.n, m.n, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; }
+export function texturaDoMapa(m, d = new Uint16Array(m.n * m.n * 4)) { const t = new THREE.DataTexture(d, m.n, m.n, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; t.onUpdate = solta; return t; }
 export const pontoDaTextura = (m, d, i) => { const k = i * 4; d[k] = F(m.H[i]); d[k + 1] = F(m.T[i]); d[k + 2] = F(m.S[i]); d[k + 3] = F(m.A[i]); };
 let N = 1024, H = null, T = null, S = null, A = null;
 /** o mapa em uso; CASA = estamos na ilha principal (cais, acampamento, caverna...) */

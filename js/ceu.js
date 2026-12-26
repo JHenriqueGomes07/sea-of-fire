@@ -48,7 +48,7 @@ const mEnv = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false,
 cEnv.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), mEnv)); let pm = null, rtEnv = null;
 const L = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), l1 = (a, b, t) => a + (b - a) * t;
 let texs = null, ult = -1, ultEnv = -1;
-export async function carregaCeu() { texs = await Promise.all(HORAS.map((h) => textura(h.tex, { max: Q.ceu, rep: false, aniso: 1 }))); texs.forEach((t) => { t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; }); pm = new THREE.PMREMGenerator(R); cena.add(fundo); defineHora(HORA.v, true); }
+export async function carregaCeu() { texs = await Promise.all(HORAS.map((h) => textura(h.tex, { max: Q.ceu, rep: false, repS: THREE.RepeatWrapping, aniso: 1 }))); pm = new THREE.PMREMGenerator(R); cena.add(fundo); defineHora(HORA.v, true); }
 export function defineHora(v, ja) {
   HORA.v = v; const i = Math.min(HORAS.length - 2, Math.floor(v)), t = v - i, a = HORAS[i], b = HORAS[i + 1], s = t * t * (3 - 2 * t);
   // o astro: entre pôr do sol e noite o sol desce e a lua sobe

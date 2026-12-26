@@ -1,6 +1,6 @@
 // Som: mar, ondas no tempo certo, maré, vento, folhas, bichos, fogueira, navio, caverna, passos e ações.
 // Os arquivos ficam em sons/ (feitos por ferramentas/sons.py). Nada aqui atrapalha o jogo: sem som, ele roda igual.
-import { U, V3, Q, camera, arquivoSom } from './nucleo.js';
+import { U, V3, Q, camera, arquivoSom, MAGRO } from './nucleo.js';
 import { chao, mata, inclinacao, CASA, MAR, daqui, aberto, gruta, doce } from './mundo.js';
 import { QUEDA, RIACHO, quedaDaqui } from './cachoeira.js';
 import { VILA } from './vila.js';
@@ -19,16 +19,45 @@ import { OBRA } from './obras.js';
 import { LAVA } from './vulcao.js';
 
 const { min, max, abs, hypot, sin, cos, exp, floor, random, PI } = Math, cl = (x, a, b) => min(b, max(a, x)), ss = (a, b, x) => { x = cl((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, mx = (a, b, t) => a + (b - a) * t;
-const AC = window.AudioContext || window.webkitAudioContext, OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext, LEVE = Q.nome === 'leve';
+const AC = window.AudioContext || window.webkitAudioContext, OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext, LEVE = Q.nome === 'leve', POUCO = MAGRO > 0;
 export const SOM = { ctx: null, on: false, prova: null, vozes: 0, lacos: {}, folhas: {}, mundo: {}, conta: {} };
 let ctx = null, IND = null, quer = false; const BUF = {}, VEIO = {};
 
 // ---------------------------------------------------------------- carregar
 const NOMES = ['menu', 'mar', 'vento', 'assobio', 'folhas', 'fogo', 'noite', 'casco', 'caverna', 'cachoeira', 'riacho', 'proa', 'vela', 'fundo', 'passos', 'agua', 'ondas', 'navio', 'acoes', 'bichos', 'feras', 'taverna', 'sanfona', 'sereia', 'ossos', 'fauna', 'aves', 'criacao', 'gente', 'vozes'];
 const pegaIndice = () => (VEIO.indice = VEIO.indice || arquivoSom('indice.json').then((r) => r.json()).then((j) => { IND = j; if (quer) ligaSom(); }));
-let dec = null; const abre = (n) => (VEIO[n] = VEIO[n] || (async () => {
+let dec = null; const abreMp3 = (a) => new Promise((ok, no) => { const p = dec.decodeAudioData(a, ok, no); if (p && p.catch) p.catch(no); });
+// Com pouca memória (videogame, TV, celular simples), a folha fica fechada, do jeito que veio, e só o pedacinho que vai tocar é aberto na hora (leva poucos milésimos de segundo).
+const CORTES = new Set(); let cheio = 0, nUso = 0;
+/** onde começa cada quadro do MP3 e quanto tempo ele dura */
+function quadrosMp3(b) {
+  const T = [], K1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], K2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]; let o = b[0] === 73 && b[1] === 68 && b[2] === 51 ? 10 + ((b[6] & 127) << 21 | (b[7] & 127) << 14 | (b[8] & 127) << 7 | (b[9] & 127)) : 0, passo = 0;
+  while (o + 4 <= b.length) { const v = b[o + 1] >> 3 & 3, k = b[o + 2] >> 4, s = b[o + 2] >> 2 & 3; if (b[o] !== 255 || (b[o + 1] & 224) !== 224 || v === 1 || (b[o + 1] >> 1 & 3) !== 1 || !k || k === 15 || s === 3) { o++; continue; } const m1 = v === 3, hz = [44100, 48000, 32000][s] / (m1 ? 1 : v === 2 ? 2 : 4); passo = (m1 ? 1152 : 576) / hz; T.push(o); o += floor((m1 ? 144 : 72) * (m1 ? K1 : K2)[k] * 1000 / hz) + (b[o + 2] >> 1 & 1); }
+  T.push(o = min(o, b.length)); return { T, passo };
+}
+/** abre só de t0 a t1 (segundos; o quadro 0 é a etiqueta do arquivo e fica de fora) */
+async function fatia(F, t0, t1) { const u = F.T.length - 1, a = cl(floor(t0 / F.passo) - 2, 1, u - 1), z = cl(floor(t1 / F.passo) + 3, a + 1, u); return { b: await abreMp3(F.mp3.slice(F.T[a], F.T[z]).buffer), de: (a - 1) * F.passo }; }
+/** o pedacinho q da folha F; guarda os últimos que tocaram, até uns 5 MB */
+function corta(F, q) {
+  if (q.c) { q.c.uso = ++nUso; return q.c; } const t0 = q.ini + F.at, c = q.c = { b: null, de: 0, uso: ++nUso, n: 0, p: null };
+  c.p = fatia(F, t0, t0 + q.dur + .06).then((r) => { c.b = r.b; c.de = t0 - r.de; c.n = r.b.length * 4; CORTES.add(q); cheio += c.n; while (cheio > 5e6 && CORTES.size > 1) { let v = null; for (const k of CORTES) if (k !== q && (!v || k.c.uso < v.c.uso)) v = k; CORTES.delete(v); cheio -= v.c.n; v.c = null; } return c; }, () => { q.c = null; return null; }); return c;
+}
+SOM.corta = corta; async function fecha(n, a) {
+  const mp3 = new Uint8Array(a), F = { mp3, ...quadrosMp3(mp3), at: 0, g: {} }, c = await fatia(F, 0, .3), d = c.b.getChannelData(0), f = c.b.sampleRate; let i0 = 0, m = 0; for (let i = 0; i < f * .19; i++) if (abs(d[i]) > m) { m = abs(d[i]); i0 = i; } F.at = m > .1 ? i0 / f - .05 : 0;
+  for (const [k, L] of Object.entries(IND.folhas[n])) F.g[k] = L.map(([ini, dur]) => ({ ini, dur, pico: .3 })); SOM.folhas[n] = F;
+  if (n === 'ondas') (async () => { for (const k in F.g) for (const q of F.g[k]) { const t0 = q.ini + F.at, r = await fatia(F, t0, t0 + q.dur); q.pico = pico(r.b.getChannelData(0), r.b.sampleRate, t0 - r.de, q.dur); } })().catch(() => {});
+}
+/** a folha (ou o som contínuo) que falta é pedida na primeira vez que faria barulho */
+const ESPERA = new Map(); function pede(n, grupo, o) {
+  if (!IND || !(IND.folhas[n] || IND.lacos[n])) return; if (grupo) { const p = o.segue ? o.segue() : o.p; if (p && (o.v ?? 1) * ouve(p, o.ref).g < .004) return; ESPERA.set(n, { grupo, o, t: performance.now() }); } if (VEIO[n]) return;
+  carregaSom([n]).then(() => { const q = ESPERA.get(n); ESPERA.delete(n); if (!SOM.folhas[n] && !BUF[n]) { setTimeout(() => { delete VEIO[n]; }, 15000); return; } if (q && performance.now() - q.t < 1200) toca(n, q.grupo, q.o); });
+}
+/** solta os sons contínuos que ninguém ouve há meio minuto */
+let tPoda = 0; function poda(dt) { if ((tPoda += dt) < 5) return; tPoda = 0; for (const n in SOM.lacos) { const l = SOM.lacos[n]; if (!BUF[n] || l.src || l.quer > .002 || n === 'mar' || n === 'vento') { l.frio = 0; continue; } if ((l.frio = (l.frio || 0) + 5) > 30) { l.frio = 0; soltaSom(n); } } }
+/** a folha tem este grupo de sons? */ export const naFolha = (n, g) => !!(IND && IND.folhas[n] && IND.folhas[n][g]);
+const abre = (n) => (VEIO[n] = VEIO[n] || (async () => {
   try {
-    const a = await (await arquivoSom(n + '.mp3')).arrayBuffer(); const b = await new Promise((ok, no) => { const p = dec.decodeAudioData(a, ok, no); if (p && p.catch) p.catch(no); }); BUF[n] = b;
+    const a = await (await arquivoSom(n + '.mp3')).arrayBuffer(); if (POUCO && IND.folhas[n]) { await fecha(n, a); return; } const b = await abreMp3(a); BUF[n] = b;
     if (IND.folhas[n]) { // um estalo no começo do arquivo mostra quanto este navegador atrasa o MP3
       const d = b.getChannelData(0), f = b.sampleRate; let i0 = 0, m = 0; for (let i = 0; i < f * .19; i++) if (abs(d[i]) > m) { m = abs(d[i]); i0 = i; } const at = m > .1 ? i0 / f - .05 : 0, g = {};
       for (const [k, L] of Object.entries(IND.folhas[n])) g[k] = L.map(([ini, dur]) => ({ ini: ini + at, dur, pico: n === 'ondas' ? pico(d, f, ini + at, dur) : 0 })); SOM.folhas[n] = { buf: b, g };
@@ -36,9 +65,9 @@ let dec = null; const abre = (n) => (VEIO[n] = VEIO[n] || (async () => {
   } catch (e) { /* sem este som */ }
 })());
 /** baixa e abre os sons; se algum faltar, o jogo segue sem ele */
-export async function carregaSom(nomes = NOMES) {
+export async function carregaSom(nomes = POUCO ? ['menu', 'mar', 'vento', 'passos', 'ondas', 'agua', 'navio', 'acoes'] : NOMES) {
   if (!AC || !OAC) return; try { await pegaIndice(); } catch (e) { VEIO.indice = null; return; }
-  if (!dec) { try { dec = new OAC(1, 1, LEVE ? 24000 : 44100); } catch (e) { dec = new OAC(1, 1, 44100); } } await Promise.all(nomes.map(abre));
+  if (!dec) { try { dec = new OAC(1, 1, MAGRO > 1 ? 16000 : POUCO ? 22050 : LEVE ? 24000 : 44100); } catch (e) { dec = new OAC(1, 1, 44100); } } await Promise.all(nomes.map(abre));
 }
 /** esquece uma folha que não vai mais tocar (a música de uma cena, por exemplo) */
 export function soltaSom(n) { const l = SOM.lacos[n]; if (l && l.src) { l.quer = 0; l.para(); } delete SOM.folhas[n]; delete BUF[n]; delete VEIO[n]; }
@@ -66,7 +95,7 @@ class Laco {
   constructor(nome, largo, vai) { this.nome = nome; this.largo = largo; this.v = 0; this.quer = 0; this.pan = 0; this.lp = 20000; this.taxa = 1; this.g = ctx.createGain(); this.g.gain.value = 0; this.f = ctx.createBiquadFilter(); this.f.type = 'lowpass'; this.f.Q.value = .3; this.f.frequency.value = 20000; this.p = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(); this.f.connect(this.p); this.p.connect(this.g); this.g.connect(vai); this.src = null; this.quieto = 0; }
   liga() { const b = BUF[this.nome], L = IND.lacos[this.nome]; if (!b || !L) return false; this.src = []; const n = this.largo ? 2 : 1, o0 = this.nome === 'duelo' ? 0 : random() * L; for (let i = 0; i < n; i++) { const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = .12; s.loopEnd = .12 + L; s.playbackRate.value = this.taxa * (i ? .985 : 1); const q = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(); if (q.pan) q.pan.value = this.largo ? (i ? .85 : -.85) : 0; s.connect(q); q.connect(this.f); s.start(0, .12 + (o0 + i * L * .43) % L); this.src.push(s); } return true; }
   para() { for (const s of this.src) { try { s.stop(); s.disconnect(); } catch (e) {} } this.src = null; }
-  passo(dt) { if (this.quer > .002) { this.quieto = 0; if (!this.src && !this.liga()) return; } else if (this.src && (this.quieto += dt) > 4) { this.para(); return; } if (!this.src) return; alvo(this.g.gain, this.quer, .22); alvo(this.f.frequency, cl(this.lp, 120, 20000), .15); if (this.p.pan) alvo(this.p.pan, cl(this.pan, -1, 1), .15); for (const s of this.src) alvo(s.playbackRate, this.taxa, .3); }
+  passo(dt) { if (this.quer > .002) { this.quieto = 0; if (!this.src && !this.liga()) { if (POUCO) pede(this.nome); return; } } else if (this.src && (this.quieto += dt) > 4) { this.para(); return; } if (!this.src) return; alvo(this.g.gain, this.quer, .22); alvo(this.f.frequency, cl(this.lp, 120, 20000), .15); if (this.p.pan) alvo(this.p.pan, cl(this.pan, -1, 1), .15); for (const s of this.src) alvo(s.playbackRate, this.taxa, .3); }
 }
 
 // ---------------------------------------------------------------- de onde vem o som
@@ -77,11 +106,11 @@ function ouve(p, ref = 4) { const x = p.x - O.p.x, y = p.y - O.p.y, z = p.z - O.
 const ult = {}, SEG = [];
 /** toca um som curto. o: { p: lugar, ref, v: força, t: altura, var, atraso, lp, longe: atrasa como som de verdade, segue: função que devolve o lugar } */
 export function toca(folha, grupo, o = {}) {
-  if (!SOM.on) return null; const F = SOM.folhas[folha], L = F && F.g[grupo]; if (!L || !L.length) return null; let v = o.v ?? 1, pan = o.pan ?? 0, lp = o.lp ?? 0, at = o.atraso || 0; const p = o.segue ? o.segue() : o.p;
+  if (!SOM.on) return null; const F = SOM.folhas[folha], L = F && F.g[grupo]; if (!L || !L.length) { if (POUCO && !F) pede(folha, grupo, o); return null; } let v = o.v ?? 1, pan = o.pan ?? 0, lp = o.lp ?? 0, at = o.atraso || 0; const p = o.segue ? o.segue() : o.p;
   if (p) { const q = ouve(p, o.ref); v *= q.g; pan = q.pan; lp = lp ? min(lp, q.lp) : q.lp; if (o.longe) at += q.d / 343; } if (v < .004 || SOM.vozes > (LEVE ? 26 : 44)) return null;
-  const ch = folha + grupo; let i = o.i ?? floor(random() * L.length); if (L.length > 1 && o.i === undefined && i === ult[ch]) i = (i + 1 + floor(random() * (L.length - 1))) % L.length; ult[ch] = i; const q = L[i], s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = F.buf; const taxa = (o.t ?? 1) * (1 + (random() - .5) * 2 * (o.var ?? .05)); s.playbackRate.value = taxa; g.gain.value = v; let n = s, fi = null, pn = null;
+  const ch = folha + grupo; let i = o.i ?? floor(random() * L.length); if (L.length > 1 && o.i === undefined && i === ult[ch]) i = (i + 1 + floor(random() * (L.length - 1))) % L.length; ult[ch] = i; const q = L[i], s = ctx.createBufferSource(), g = ctx.createGain(); if (F.buf) s.buffer = F.buf; const taxa = (o.t ?? 1) * (1 + (random() - .5) * 2 * (o.var ?? .05)); s.playbackRate.value = taxa; g.gain.value = v; let n = s, fi = null, pn = null;
   if (lp && lp < 15000) { fi = ctx.createBiquadFilter(); fi.type = 'lowpass'; fi.frequency.value = lp; fi.Q.value = .3; n.connect(fi); n = fi; } n.connect(g); n = g; if (ctx.createStereoPanner && (abs(pan) > .01 || o.segue)) { pn = ctx.createStereoPanner(); pn.pan.value = pan; n.connect(pn); n = pn; } n.connect(o.submerso ? baixo : seco);
-  SOM.vozes++; SOM.conta[ch] = (SOM.conta[ch] || 0) + 1; const voz = { g, pn, v: o.v ?? 1, o, fim: ctx.currentTime + at + q.dur / taxa }; if (o.segue) SEG.push(voz); s.onended = () => { SOM.vozes--; g.disconnect(); s.disconnect(); fi && fi.disconnect(); pn && pn.disconnect(); }; s.start(ctx.currentTime + at, max(0, q.ini - .001), q.dur + .02); return voz;
+  SOM.vozes++; SOM.conta[ch] = (SOM.conta[ch] || 0) + 1; const voz = { g, pn, v: o.v ?? 1, o, fim: ctx.currentTime + at + q.dur / taxa }; if (o.segue) SEG.push(voz); const cala = s.onended = () => { SOM.vozes--; g.disconnect(); s.disconnect(); fi && fi.disconnect(); pn && pn.disconnect(); }, t0 = ctx.currentTime + at; if (F.buf) s.start(t0, max(0, q.ini - .001), q.dur + .02); else { const c = corta(F, q), vai = () => { s.buffer = c.b; s.start(max(t0, ctx.currentTime), max(0, c.de - .001), q.dur + .02); }; if (c.b) vai(); else c.p.then((r) => { if (r && ctx.currentTime < t0 + 1.5) vai(); else cala(); }); } return voz;
 }
 
 // ---------------------------------------------------------------- o que há em volta: praia, mata, navio, caverna
@@ -160,7 +189,7 @@ function acasos(dt) { // sons que acontecem de vez em quando
   if (JOG.modo === 'leme') { lemeAc += abs(N.leme - lemeAnt); if (lemeAc > .34) { lemeAc = 0; toca('navio', 'leme', { p: noNavio(F.roda[0], F.roda[1] - .7, F.roda[2]), ref: 7, v: .75, var: .08 }); } } lemeAnt = N.leme;
   const s = JOG.modo === 'nado' && JOG.sub; if (s !== jsub) { jsub = s; const p = _p.copy(JOG.p); p.y = JOG.surf; toca('agua', 'borrifo', { p, ref: 6, v: .6, var: .1 }); if (s) { tSub = 0; toca('agua', 'bolhas', { v: .8, submerso: true }); } else if (tSub > 3.2) toca('acoes', 'folego', { p, ref: 5, v: .8, atraso: .12 }); } if (s) { tSub += dt; if (random() < dt * (.35 + JOG.velo * .35)) toca('agua', 'bolhas', { v: .30 + .35 * random(), submerso: !!U.uSubm.value, var: .18, p: U.uSubm.value ? null : JOG.p, ref: 3 }); }
 }
-function grita(b, v = 1) { const n = SOM.folhas.bichos ? SOM.folhas.bichos.g.gaivota.length : 0; if (n) toca('bichos', 'gaivota', { segue: () => b.p || b, ref: 17, v, i: floor(random() * n), var: .05 }); }
+function grita(b, v = 1) { const n = naFolha('bichos', 'gaivota') ? IND.folhas.bichos.gaivota.length : 0; if (n) toca('bichos', 'gaivota', { segue: () => b.p || b, ref: 17, v, i: floor(random() * n), var: .05 }); }
 GAIV.grita = (p) => { if (!SOM.on) return; const d = p.distanceTo(O.p); if (d < 60) toca('bichos', 'gaivota', { segue: () => p, ref: 15, v: .95, var: .06 }); if (d < 22) toca('bichos', 'asas', { segue: () => p, ref: 5, v: .9, var: .1 }); };
 
 // ---------------------------------------------------------------- o que o pirata faz
@@ -209,5 +238,5 @@ export function ligaSom() { quer = true; if (!IND || ctx) return acorda(); try {
 /** chamado a cada quadro do jogo: a escuta fica entre a câmera e o pirata */
 export function somJogo(dt) {
   if (!SOM.on || ctx.state === 'suspended' && !SOM.prova) return; SOM.lacos.taverna.quer = SOM.lacos.sanfona.quer = 0; const e = camera.matrixWorld.elements; O.d.set(e[0], e[1], e[2]); O.f.set(-e[8], -e[9], -e[10]); O.p.setFromMatrixPosition(camera.matrixWorld); if (!U.uSubm.value) { _p.copy(JOG.p); _p.y += 1.5; O.p.lerp(_p, JOG.modo === 'leme' ? .8 : .55); }
-  ondas(dt); if ((tL += dt) > .07) { ambiente(tL); tL = 0; } if (!UI.menu) acasos(dt);
+  ondas(dt); if ((tL += dt) > .07) { ambiente(tL); tL = 0; } if (!UI.menu) acasos(dt); if (POUCO) poda(dt);
 }

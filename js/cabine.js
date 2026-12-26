@@ -1,7 +1,7 @@
 // O fundo vivo do menu: a abertura (pôr do sol, mar em perspectiva, o navio e o nome em chamas) e a cabine do capitão,
 // com o mar passando de verdade atrás das janelas, lampião que balança, velas, poeira na luz e o pirata de pé no tapete.
 // A foto da cabine vem em camadas de luz (janela, lampião, velas) e é recomposta aqui; tudo sai na mesma tela do jogo.
-import { THREE, U, V2, V3, V4, R, Q, NLUZ, cena, tela, modelo, textura, sombreia, base } from './nucleo.js';
+import { THREE, U, V2, V3, V4, R, Q, NLUZ, cena, tela, modelo, textura, revive, sombreia, base } from './nucleo.js';
 import { passe, roda } from './pos.js';
 import { PIR, carregaPirata, prende, solta, punho, acalma, detalhe } from './pirata.js';
 import { carregaArmas } from './armas.js';
@@ -188,13 +188,15 @@ function balancaLampiao(dt, giro) {
 }
 
 // ---------------------------------------------------------------- carregar
-const foto = (n, op) => textura(`img/menu/${n}.webp`, { rep: false, aniso: 1, max: 2048, ...op }).then((t) => { R.initTexture(t); return t; });
+const foto = (n, op) => textura(`img/menu/${n}.webp`, { rep: false, aniso: 1, max: 2048, ...op }), espelha = { repS: THREE.MirroredRepeatWrapping };
 /** primeiro a abertura, depois a cabine, por último os outros céus */
 export async function carregaCabine(ao = () => {}) {
-  const [c, n, m, r] = await Promise.all([foto('ceu'), foto('navio'), foto('nome_m'), textura('ruido.webp', { aniso: 1 })]); c.wrapS = THREE.MirroredRepeatWrapping; c.needsUpdate = true; R.initTexture(c); S.ceu1 = c; un.tNav.value = S.nav = n; un.tNo.value = S.nome = m; U.uRuido.value = r; mudaHora(1, true); await compila(mAb); CAB.viva = true; ao(.4);
+  const [c, n, m, r] = await Promise.all([foto('ceu', espelha), foto('navio'), foto('nome_m'), textura('ruido.webp', { aniso: 1 })]); S.ceu1 = c; un.tNav.value = S.nav = n; un.tNo.value = S.nome = m; U.uRuido.value = r; mudaHora(1, true); await compila(mAb); CAB.viva = true; ao(.4);
   const [a, b, d, e, f] = await Promise.all(['noite', 'fogo', 'velas', 'vidro', 'prof'].map((k) => foto('cab_' + k))); un.tN.value = S.n = a; un.tF.value = S.f = b; un.tV.value = S.v = d; un.tM.value = S.m = e; un.tP.value = S.p = f; await compila(mCab); await compila(mCh, cCh); CAB.cabine = true; ao(1);
-  Promise.all([foto('ceu_d'), foto('ceu_n')]).then(([d1, n1]) => { for (const t of [d1, n1]) { t.wrapS = THREE.MirroredRepeatWrapping; t.needsUpdate = true; } S.ceu0 = d1; S.ceu2 = n1; poeHora(ATUAL.k); }).catch(() => {});
+  Promise.all([foto('ceu_d', espelha), foto('ceu_n', espelha)]).then(([d1, n1]) => { S.ceu0 = d1; S.ceu2 = n1; if (MENU.fase === 'jogo') { d1.dispose(); n1.dispose(); } else poeHora(ATUAL.k); }).catch(() => {});
 }
+/** as imagens da cabine são soltas quando o jogo começa: na volta, abrem de novo */
+export const acordaCabine = () => Promise.all(Object.keys(S).filter((k) => k !== 'nav' && k !== 'nome').map((k) => revive(S[k])));
 const _cc = new THREE.Scene(); async function compila(m, c) { try { if (!c) { c = _cc; c.clear(); c.add(new THREE.Mesh(gR, m)); } await Promise.race([R.compileAsync(c, camF), new Promise((s) => setTimeout(s, 6000))]); } catch (e) {} }
 const noMenu = () => MENU.fase === 'titulo' || MENU.fase === 'casa';
 export async function carregaPirataMenu(corpo = carregaArmas(carregaPirata())) {

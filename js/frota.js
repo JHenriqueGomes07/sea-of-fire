@@ -1,7 +1,7 @@
 // Os navios que passam pelo mar: mercadores, pescadores, a Marinha Real e os navios negros das Cinzas.
 // Só existem perto de quem joga: nascem depois do horizonte (primeiro aparecem as velas), seguem a sua rota desviando das ilhas e somem longe de novo.
 // Lugar e rumo são sempre os do mundo inteiro (não os da ilha em uso), por isso nada muda quando a ilha troca.
-import { THREE, U, V3, V4, Q, PARAM, cena, camera, dados, imagem, pixels, sombreia } from './nucleo.js';
+import { THREE, U, V3, V4, Q, PARAM, cena, camera, dados, imagem, pixels, novoConjunto, poeCamada, fechaConjunto, sombreia } from './nucleo.js';
 import { MeshoptDecoder } from 'extras';
 import { T as TELA } from './pos.js';
 import { materialArranjo, MOB, OBJ } from './objetos.js';
@@ -31,7 +31,7 @@ function geometria(d, cordas) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q, 4, true)); g.setAttribute('uvo', new THREE.BufferAttribute(u, 2)); g.setAttribute('color', new THREE.BufferAttribute(c, 4, true)); g.setAttribute('cam', new THREE.BufferAttribute(k, 3)); const i32 = new Uint32Array(I.buffer), A = [], B = []; for (let i = 0; i < i32.length; i += 3) (v[i32[i] * 20 + 7] === 2 ? B : A).push(i32[i], i32[i + 1], i32[i + 2]); g.setIndex(new THREE.BufferAttribute(new (n > 65535 ? Uint32Array : Uint16Array)(cordas ? A.concat(B) : A), 1)); if (cordas) { g.addGroup(0, A.length, 0); g.addGroup(A.length, B.length, 1); } g.computeBoundingBox(); g.computeBoundingSphere(); g.boundingSphere.radius += 2; return g;
 }
 async function tira(url, srgb, lado) { // uma tira de camadas vira um conjunto de texturas
-  const im = await imagem(url), n = min(lado, im.width), k = Math.round(im.height / im.width), d = pixels(im, n, n * k), t = new THREE.DataArrayTexture(new Uint8Array(d.buffer), n, n, k); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = LEVE ? 2 : 6; t.needsUpdate = true; return t;
+  const im = await imagem(url), n = min(lado, im.width), k = Math.round(im.height / im.width), d = pixels(im, n, n * k), t = novoConjunto(n, k, srgb, LEVE ? 2 : 6), q = n * n * 4; for (let i = 0; i < k; i++) poeCamada(t, i, d.subarray(i * q, i * q + q)); return fechaConjunto(t);
 }
 const N_T = 26;
 /** até que altura vai a madeira do casco em cada pedaço do comprimento */

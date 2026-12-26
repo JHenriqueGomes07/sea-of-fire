@@ -13,17 +13,28 @@ const NIVEIS = {
   alta:  { px: 2.2e6,  msaa: 4, sombra: 2048, tapS: 9, onda: 256, nOnda: 40, cascOnda: 3, tex: 1024, ceu: 4096, ssr: 22, sao: 1, raios: 28, capim: 1.0,  mata: 1.0,  agua: 256, longeSombra: 1, bloom: 6 },
   ultra: { px: 4.2e6,  msaa: 4, sombra: 4096, tapS: 12, onda: 256, nOnda: 48, cascOnda: 3, tex: 1024, ceu: 4096, ssr: 32, sao: 1, raios: 40, capim: 1.5, mata: 1.0,  agua: 320, longeSombra: 1, bloom: 6 },
 };
+// A página que gasta memória demais é derrubada pelo navegador sem aviso nenhum. Fica só esta marca, posta enquanto o jogo abre: se ela ainda estiver aqui, a última tentativa caiu, e esta já vem mais leve.
+const leG = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, poeG = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} };
+let quedas = 0; { const [n, d] = String(leG('sof_quedas') || '').split('|'); if (Date.now() - d < 12096e5) quedas = Math.min(3, +n || 0); } const caiu = () => { quedas = Math.min(3, quedas + 1); poeG('sof_quedas', quedas + '|' + Date.now()); }; if (leG('sof_abrindo')) { poeG('sof_abrindo', null); caiu(); } // depois de duas semanas, tenta de novo com a imagem boa
+let abre = false; const marcaAbre = () => poeG('sof_abrindo', abre && !document.hidden ? '1' : null); addEventListener('pagehide', () => poeG('sof_abrindo', null)); document.addEventListener('visibilitychange', marcaAbre);
+/** começo (true) e fim (false) da parte pesada: carregar a ilha */
+export const pesado = (v) => { abre = v; marcaAbre(); };
+/** o navegador tomou de volta a placa de vídeo, ou a pessoa escolheu a imagem à mão */
+export const conta = { caiu, zera() { quedas = 0; poeG('sof_quedas', null); poeG('sof_quis', '1'); } };
+let gpu = ''; try { const c = document.createElement('canvas').getContext('webgl'), e = c && c.getExtension('WEBGL_debug_renderer_info'); gpu = c ? String(c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER)) : ''; const p = c && c.getExtension('WEBGL_lose_context'); p && p.loseContext(); } catch (e) {}
+/** navegador de videogame ou de TV: a placa pode ser boa, mas a página ganha bem menos memória que num computador */
+export const TV = PARAM.has('tv') || /Xbox|PlayStation|Nintendo|SMART-?TV|Tizen|Web0S|webOS|BRAVIA|GoogleTV|Android TV|\bAFT[A-Z]|HbbTV|VIDAA|CrKey/i.test(navigator.userAgent) || /Xbox|SraKmd/i.test(gpu);
+const memo = navigator.deviceMemory || 4;
+/** 0 = aparelho comum; 1 = pouca memória (videogame, TV, celular simples, ou a página já caiu uma vez); 2 = caiu de novo: só o essencial */
+export const MAGRO = PARAM.has('magro') ? +PARAM.get('magro') || 0 : Math.min(2, (TV || (TOQUE && memo <= 3) ? 1 : 0) + quedas);
 function escolhe() {
-  let q = PARAM.get('q'); try { q = q || localStorage.getItem('sof_qualidade'); } catch (e) {}
-  if (q && NIVEIS[q]) return q;
-  let gpu = ''; try { const c = document.createElement('canvas').getContext('webgl'), e = c && c.getExtension('WEBGL_debug_renderer_info'); gpu = c ? String(c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER)) : ''; const p = c && c.getExtension('WEBGL_lose_context'); p && p.loseContext(); } catch (e) {}
-  if (/swiftshader|llvmpipe|basic render|software/i.test(gpu)) return 'leve';
-  if (!TOQUE) return /RTX|Radeon RX|Apple M[2-9]|Arc\b.*[AB]\d/i.test(gpu) ? 'ultra' : /Intel|UHD|Iris|Mali|Adreno/i.test(gpu) ? 'media' : 'alta';
-  const mem = navigator.deviceMemory || 4, nuc = navigator.hardwareConcurrency || 4;
-  return (mem >= 6 && nuc >= 8) || /iPad|Macintosh|iPhone/.test(navigator.userAgent) ? 'media' : 'leve';
+  const q = PARAM.get('q'), g = leG('sof_qualidade'); if (NIVEIS[q]) return q; if (quedas) return 'leve'; if (NIVEIS[g] && (!TV || leG('sof_quis'))) return g;
+  if (TV || /swiftshader|llvmpipe|basic render|software/i.test(gpu)) return 'leve';
+  if (!TOQUE) return /RTX|Radeon RX|Apple M[2-9]|Arc\b.*[AB]\d/i.test(gpu) ? 'ultra' : /Intel|UHD|Iris|Mali|Adreno/i.test(gpu) ? 'media' : /NVIDIA|GeForce|Radeon|Apple M|Quadro/i.test(gpu) ? 'alta' : 'media'; // placa que não diz o nome: começa pelo meio
+  return (memo >= 6 && (navigator.hardwareConcurrency || 4) >= 8) || /iPad|Macintosh|iPhone/.test(navigator.userAgent) ? 'media' : 'leve';
 }
 export const NIVEL = escolhe();
-export const Q = Object.assign({ nome: NIVEL }, NIVEIS[NIVEL]);
+export const Q = Object.assign({ nome: NIVEL }, NIVEIS[NIVEL]); if (MAGRO && NIVEL === 'leve') Object.assign(Q, MAGRO > 1 ? { px: .5e6, sombra: 768, tex: 256, ceu: 1024 } : { sombra: 768, ...(TV ? { px: .92e6 } : {}) }); window.MAGRO = MAGRO;
 for (const k of ['px', 'msaa', 'sombra', 'onda', 'nOnda', 'ssr', 'sao', 'raios', 'capim', 'mata', 'agua', 'tex', 'ceu', 'tapS', 'bloom', 'cascOnda']) if (PARAM.has(k)) Q[k] = parseFloat(PARAM.get(k));
 
 // ---------------------------------------------------------------- variáveis globais dos efeitos
@@ -193,33 +204,84 @@ function quadros(buf) { // separa os quadros e devolve cada um como um WebP comu
 async function doRolo(r, i) { let a = ABERTO.get(r); if (!a) { a = { p: busca(r).then((x) => x.arrayBuffer()).then(quadros), falta: ROLOS[r].length }; ABERTO.set(r, a); } try { const L = await a.p; if (--a.falta <= 0) ABERTO.delete(r); return new Response(L[i]); } catch (e) { ABERTO.delete(r); throw e; } }
 const ADIANTE = new Map(); /** quanto já chegou de cada arquivo */ export const CHEGOU = new Map();
 /** baixa em segundo plano (enquanto a pessoa está no menu); depois busca() entrega na hora */
-export async function antecipa(lista, juntos = 4) { const f = lista.filter((u) => !CHEGOU.has(u) && !ADIANTE.has(u)); let i = 0; await Promise.all(Array.from({ length: juntos }, async () => { while (i < f.length) { const u = f[i++]; if (CHEGOU.has(u) || ADIANTE.has(u)) continue; const p = baixa(u).then((r) => r.blob()); ADIANTE.set(u, p); try { await p; } catch (e) { ADIANTE.delete(u); } } })); }
-export const busca = (url) => { const d = DENTRO.get(url); if (d) return doRolo(d[0], d[1]); const p = ADIANTE.get(url); if (p) { ADIANTE.delete(url); return p.then((b) => new Response(b), () => baixa(url)); } return baixa(url); };
+export async function antecipa(lista, juntos = 4) { const f = lista.filter((u) => !CHEGOU.has(u) && !ADIANTE.has(u)); let i = 0; await Promise.all(Array.from({ length: juntos }, async () => { while (i < f.length) { const u = f[i++]; if (CHEGOU.has(u) || ADIANTE.has(u)) continue; const p = MAGRO ? passa(u) : baixa(u).then((r) => r.blob()); ADIANTE.set(u, p); try { await p; } catch (e) { ADIANTE.delete(u); } } })); }
+export const busca = (url) => { const d = DENTRO.get(url); if (d) return doRolo(d[0], d[1]); const p = ADIANTE.get(url); if (p) { ADIANTE.delete(url); return p.then((b) => (b ? new Response(b) : baixa(url)), () => baixa(url)); } return baixa(url); };
+/** com pouca memória, o que chega adiantado fica só na gaveta do navegador (no disco), e não na memória da página */
+const passa = async (u) => { const r = await fetch(u + '?v=' + VERSAO); if (!r.ok) throw new Error(u + ' ' + r.status); if (r.body && r.body.getReader) { const l = r.body.getReader(); while (!(await l.read()).done); } else await r.arrayBuffer(); return null; };
 /** baixa um arquivo contando o que chegou (para a barra de carregamento) */
 async function baixa(url) { if (!CHEGOU.has(url)) CHEGOU.set(url, 0); for (let i = 0; ; i++) { let n = 0; try { const r = await fetch(url + '?v=' + VERSAO); if (!r.ok) throw new Error(url + ' ' + r.status); if (!r.body || !r.body.getReader) { const b = await r.blob(); soma(url, b.size); return new Response(b); } const l = r.body.getReader(), partes = []; for (;;) { const { done, value } = await l.read(); if (done) break; partes.push(value); n += value.length; soma(url, value.length); } return new Response(new Blob(partes)); } catch (e) { soma(url, -n); if (i >= 3) throw e; await new Promise((s) => setTimeout(s, 400 * (i + 1))); } } }
 const soma = (u, n) => { CHEGOU.set(u, (CHEGOU.get(u) || 0) + n); progresso.bytes += n; if (progresso.ao) progresso.ao(progresso.bytes); };
 export const arquivoSom = (n) => busca('sons/' + n);
-export const imagem = (url) => passoC(busca(url.includes('/') ? url : 'texturas/' + url).then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })));
-function reduz(im, max) { if (im.width <= max && im.height <= max) return im; const k = max / Math.max(im.width, im.height), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); return c; }
-/** textura comum: srgb=true para cores. (imagens entram sem inverter: v cresce para baixo, igual ao glTF) */
-export async function textura(url, { srgb = false, max = Q.tex, rep = true, mip = true, aniso = ANISO } = {}) {
-  const t = new THREE.Texture(reduz(await imagem(url), max)); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = rep ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
-  t.generateMipmaps = mip; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.anisotropy = aniso; t.needsUpdate = true; return t;
+// --- imagens sem cópia: abre poucas por vez, manda cada uma para a placa de vídeo na hora e solta a cópia da memória. (Guardar a cópia de todas passava de 1 GB, e navegador de videogame e de celular derruba a página.)
+const VAGAS = { livres: MAGRO ? 3 : 8, fila: [] };
+/** trabalho pesado (abrir imagem ou modelo): só alguns ao mesmo tempo. Nunca chamar vez() dentro de vez() */
+export async function vez(fn) { if (VAGAS.livres > 0) VAGAS.livres--; else await new Promise((ok) => VAGAS.fila.push(ok)); try { return await fn(); } finally { const p = VAGAS.fila.shift(); if (p) p(); else VAGAS.livres++; } }
+const CRUA = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' };
+const fecha = (im) => { if (im.close) im.close(); else if (im.getContext) im.width = im.height = 0; };
+const abreImagem = (url) => busca(url.includes('/') ? url : 'texturas/' + url).then((r) => r.blob()).then((b) => createImageBitmap(b, CRUA));
+/** muda o tamanho (de metade em metade, para não serrilhar) e solta a de antes */
+async function ajusta(im, w, h) {
+  while (im.width !== w || im.height !== h) {
+    const a = im.width >= w * 2 ? Math.max(w, im.width >> 1) : w, b = im.height >= h * 2 ? Math.max(h, im.height >> 1) : h; let r = null;
+    try { r = await createImageBitmap(im, { ...CRUA, resizeWidth: a, resizeHeight: b, resizeQuality: 'high' }); } catch (e) { r = null; }
+    if (!r || r.width !== a || r.height !== b) { r = document.createElement('canvas'); r.width = a; r.height = b; const x = r.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, a, b); } fecha(im); im = r;
+  } return im;
 }
-export function pixels(im, w = im.width, h = im.height) { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, w, h); return x.getImageData(0, 0, w, h).data; }
+/** com pouca memória, nada do mundo passa de 512 pontos e o relevo fino (as texturas _n) entra pela metade: quase não se vê a diferença */
+const teto = (url, max) => (!MAGRO || /menu\/|ceu_|livro/.test(url) ? max : /_n\.webp$/.test(url) ? Math.min(max, 768) >> 1 : Math.min(max, 512));
+const cabe = (im, max) => { const k = Math.min(1, max / Math.max(im.width, im.height)); return ajusta(im, Math.max(1, Math.round(im.width * k)), Math.max(1, Math.round(im.height * k))); };
+/** a imagem já está na placa de vídeo: fica só o tamanho dela. Depois disto não se pode mais pedir needsUpdate */
+export function solta(t) { const s = t.source, d = s && s.data; if (!d || d.solta) return; s.data = { width: d.width, height: d.height, depth: d.depth, solta: true }; fecha(d); }
+const naPlaca = (t) => !!R.properties.get(t).__webglTexture;
+/** a textura foi jogada fora (dispose) e vai ser usada de novo: abre a imagem outra vez */
+export const revive = async (t) => { if (t && t.userData.volta && !naPlaca(t)) await t.userData.volta(); return t; };
+export const imagem = (url) => passoC(vez(() => abreImagem(url)));
+/** textura comum: srgb=true para cores. (imagens entram sem inverter: v cresce para baixo, igual ao glTF) */
+export const textura = (url, { srgb = false, max = Q.tex, rep = true, repS = 0, mip = true, aniso = ANISO } = {}) => vez(async () => {
+  const abre = async () => cabe(await abreImagem(url), teto(url, max)), t = new THREE.Texture(await abre()); t.flipY = false; t.userData.volta = () => vez(async () => { if (naPlaca(t)) return; t.source.data = await abre(); t.needsUpdate = true; R.initTexture(t); solta(t); }); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = rep ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; if (repS) t.wrapS = repS;
+  t.generateMipmaps = mip; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.anisotropy = aniso; t.needsUpdate = true; R.initTexture(t); solta(t); return t;
+});
+/** os pontos da imagem, para fazer conta com eles; a imagem é solta em seguida */
+export function pixels(im, w = im.width, h = im.height) { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, w, h); const d = x.getImageData(0, 0, w, h).data; fecha(im); fecha(c); return d; }
+/** um conjunto de n x n com k camadas, vazio, já com lugar na placa de vídeo */
+export function novoConjunto(n, k, srgb, aniso = ANISO) {
+  const t = new THREE.DataArrayTexture(null, n, n, k); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.source.dataReady = false; t.needsUpdate = true; R.initTexture(t); return t;
+}
+const gLis = R.getContext(), liga = (t) => { const s = R.state, u = R.properties.get(t).__webglTexture; s.bindTexture(gLis.TEXTURE_2D_ARRAY, u); return s; };
+/** põe uma imagem (ou pontos soltos) na camada k do conjunto, direto na placa de vídeo */
+export function poeCamada(t, k, im) {
+  const s = liga(t), n = t.image.width, g = gLis; for (const [c, v] of [[g.UNPACK_FLIP_Y_WEBGL, false], [g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false], [g.UNPACK_COLORSPACE_CONVERSION_WEBGL, g.NONE], [g.UNPACK_ALIGNMENT, 4], [g.UNPACK_ROW_LENGTH, 0], [g.UNPACK_IMAGE_HEIGHT, 0], [g.UNPACK_SKIP_PIXELS, 0], [g.UNPACK_SKIP_ROWS, 0], [g.UNPACK_SKIP_IMAGES, 0]]) s.pixelStorei(c, v);
+  const d = im instanceof Uint8ClampedArray ? new Uint8Array(im.buffer, im.byteOffset, im.length) : im; g.texSubImage3D(g.TEXTURE_2D_ARRAY, 0, 0, 0, k, n, n, 1, g.RGBA, g.UNSIGNED_BYTE, d); s.unbindTexture();
+}
+/** depois de pôr as camadas: refaz as versões pequenas, que se veem de longe */
+export function fechaConjunto(t) { const s = liga(t); gLis.generateMipmap(gLis.TEXTURE_2D_ARRAY); s.unbindTexture(); return t; }
 /** várias imagens num único conjunto (economiza vagas de textura) */
 export async function conjunto(urls, srgb, max = Q.tex) {
-  const ims = await Promise.all(urls.map(imagem)), n = Math.min(max, ims[0].width), d = new Uint8Array(n * n * 4 * ims.length); ims.forEach((im, i) => d.set(pixels(im, n, n), i * n * n * 4));
-  const t = new THREE.DataArrayTexture(d, n, n, ims.length); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = ANISO; t.needsUpdate = true; return t;
+  let t = null; const poe = async (im, i) => { const n = t.image.width; im = await ajusta(im, n, n); poeCamada(t, i, im); fecha(im); };
+  await vez(async () => { const im = await abreImagem(urls[0]); t = novoConjunto(Math.min(teto(urls[0], max), im.width), urls.length, srgb); await poe(im, 0); }); // a primeira diz o tamanho de todas
+  await Promise.all(urls.slice(1).map((u, i) => vez(async () => poe(await abreImagem(u), i + 1)))); return fechaConjunto(t);
+}
+// --- formas sem cópia: depois que os pontos de uma malha chegam à placa de vídeo, a lista deles sai da memória da página. Se alguém ainda precisar dela (é raro), ela é lida de volta da placa.
+const SOLTAS = new WeakSet(), PROVA = PARAM.has('prova'), VOLTOU = []; if (PROVA) window.VOLTOU = VOLTOU; let alvoB = 0;
+function larga(a) {
+  const v = a.array; if (!v || a.leu > 2 || a.isInstancedBufferAttribute || a.usage !== THREE.StaticDrawUsage || v.byteLength < 1024) return;
+  const g = gLis, b = g.getParameter(alvoB === g.ELEMENT_ARRAY_BUFFER ? g.ELEMENT_ARRAY_BUFFER_BINDING : g.ARRAY_BUFFER_BINDING), C = v.constructor, n = v.length; if (!b) return;
+  const poe = (x) => { SOLTAS.delete(b); Object.defineProperty(a, 'array', { value: x, writable: true, configurable: true, enumerable: true }); }; SOLTAS.add(b);
+  Object.defineProperty(a, 'array', { configurable: true, enumerable: true, set: poe, get() { const x = new C(n); a.leu = (a.leu || 0) + 1; if (PROVA) VOLTOU.push([n * x.BYTES_PER_ELEMENT, String(new Error().stack).split('\n').slice(2, 7).map((l) => l.trim().replace(/https?:\/\/[^/]+\//, '')).join(' < ')]); g.bindBuffer(g.COPY_READ_BUFFER, b); g.getBufferSubData(g.COPY_READ_BUFFER, 0, x); g.bindBuffer(g.COPY_READ_BUFFER, null); poe(x); return x; } });
+}
+if (!PARAM.has('guarda')) {
+  const f = gLis.bufferData, h = gLis.bufferSubData, d = gLis.deleteBuffer; gLis.bufferData = function (a, ...r) { alvoB = a; return f.call(this, a, ...r); }; gLis.bufferSubData = function (a, ...r) { alvoB = a; return h.call(this, a, ...r); };
+  gLis.deleteBuffer = function (b) { if (!SOLTAS.has(b)) d.call(this, b); }; // a única cópia está ali: o navegador a joga fora sozinho quando ninguém mais usar a malha
+  THREE.BufferAttribute.prototype.onUploadCallback = THREE.InterleavedBuffer.prototype.onUploadCallback = function () { larga(this); };
 }
 const gl = new GLTFLoader(); gl.setMeshoptDecoder(MeshoptDecoder);
 gl.register((p) => ({ name: 'SOF_IMAGEM', loadTexture(i) { // decodifica imagens embutidas sem criar endereço temporário (mais compatível)
   const d = p.json.textures[i], e = d.extensions || {}, si = (e.EXT_texture_webp || e.KHR_texture_basisu || d).source, im = p.json.images && p.json.images[si]; if (!im || im.bufferView === undefined) return null;
-  return p.getDependency('bufferView', im.bufferView).then((b) => createImageBitmap(new Blob([b], { type: im.mimeType }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then((bm) => { const t = new THREE.Texture(bm); t.flipY = false; const s = (p.json.samplers || [])[d.sampler] || {}; t.wrapS = s.wrapS === 33071 ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.wrapT = s.wrapT === 33071 ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = ANISO; t.needsUpdate = true; p.associations.set(t, { textures: i }); return t; });
+  return p.getDependency('bufferView', im.bufferView).then((b) => createImageBitmap(new Blob([b], { type: im.mimeType }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then((bm) => { const t = new THREE.Texture(bm); t.flipY = false; const s = (p.json.samplers || [])[d.sampler] || {}; t.wrapS = s.wrapS === 33071 ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.wrapT = s.wrapT === 33071 ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = ANISO; t.needsUpdate = true; t.onUpdate = solta; p.associations.set(t, { textures: i }); return t; });
 } }));
 export const leGLB = (buf) => new Promise((ok, no) => gl.parse(buf, '', ok, no));
 export function modelo(nome) {
-  return passoC(busca('modelos/' + nome + '.json').then((r) => r.json()).then(async (j) => { const s = atob(j.glb), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return leGLB(b.buffer); }));
+  return passoC(vez(async () => { let j = await (await busca('modelos/' + nome + '.json')).json(), s = atob(j.glb); j = null; const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); s = null; return leGLB(b.buffer); }));
 }
-export const dados = (nome) => passoC(busca('modelos/' + nome + '.json').then((r) => r.json()));
+export const dados = (nome) => passoC(vez(() => busca('modelos/' + nome + '.json').then((r) => r.json())));
 export { THREE, V2, V3, V4 };

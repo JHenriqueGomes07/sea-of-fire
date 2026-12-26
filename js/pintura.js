@@ -1,5 +1,5 @@
 // A cara do navio: pintura do casco, velas, desenho da vela, bandeira e lanternas. O que se compra vale para qualquer navio; o que se usa fica guardado para cada um.
-import { V4, imagem, pixels } from './nucleo.js';
+import { V4, imagem, pixels, poeCamada, fechaConjunto } from './nucleo.js';
 import { pintaMarca } from './marca.js';
 import { PERFIL, FAMA_VELA, fama, pirata, salvaPerfil, linear } from './perfil.js';
 const { min, max, pow } = Math, hex = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; };
@@ -30,16 +30,16 @@ export function leva(navio, parte, q) {
 
 // ---------------------------------------------------------------- casco: troca a cor direto na textura, sem pesar no desenho
 const REF = {}; let vez = 0;
-/** pinta (ou desfaz) as camadas do casco. t: textura em camadas; F: ficha. Depois que a textura já foi para a placa de vídeo, só as camadas mudadas sobem de novo */
+/** pinta (ou desfaz) as camadas do casco. t: textura em camadas (já na placa de vídeo); F: ficha. Só as camadas mudadas sobem de novo */
 export async function tingeCasco(t, F, id) {
-  if (!t.onUpdate) t.onUpdate = () => { t.userData.subiu = true; }; const q = opcao('casco', usa(id, 'casco')); if (t.userData.tinta === q.id || (!t.userData.tinta && q.id === 'original')) return; const eu = ++vez, n = t.image.width, d = t.image.data, T = q.costado ? [q.faixa, q.costado, q.enfeite].map(hex) : null, W = [];
+  const q = opcao('casco', usa(id, 'casco')); if (t.userData.tinta === q.id || (!t.userData.tinta && q.id === 'original')) return; const eu = ++vez, n = t.image.width, T = q.costado ? [q.faixa, q.costado, q.enfeite].map(hex) : null, W = [];
   for (const k of F.pintura) { const [im, mk] = await Promise.all([imagem(`${F.tex}${k}_c.webp`), T ? imagem(`pint_${id}_${k}.webp`) : null]); if (eu !== vez) return; W.push([k, pixels(im, n, n), T && pixels(mk, n, n)]); }
   if (T && !REF[id]) { const s = [0, 0, 0], w = [1e-3, 1e-3, 1e-3]; for (const [, a, m] of W) for (let i = 0; i < a.length; i += 16) { const l = a[i] * .30 + a[i + 1] * .59 + a[i + 2] * .11; for (let c = 0; c < 3; c++) { s[c] += l * m[i + c]; w[c] += m[i + c]; } } REF[id] = s.map((v, c) => max(18, v / w[c])); }
   for (const [k, a, m] of W) {
     if (T) { const R = REF[id], [A, B, C] = T; for (let i = 0; i < a.length; i += 4) { const x = m[i], y = m[i + 1], z = m[i + 2], s = x + y + z; if (s < 10) continue; const r = a[i], g = a[i + 1], b = a[i + 2], l = r * .30 + g * .59 + b * .11, u = s > 255 ? 1 / s : 1 / 255, wx = x * u, wy = y * u, wz = z * u, f = l / (wx * R[0] + wy * R[1] + wz * R[2]) * (wx + wy + wz), e = f < .25 ? .25 : f > 2.1 ? 2.1 : f, gasto = f > 1.55 ? min(.45, (f - 1.55) * .5) : .09, v = (1 - gasto), fora = 1 - (wx + wy + wz) * v; a[i] = min(255, (A[0] * wx + B[0] * wy + C[0] * wz) * e * v + r * fora); a[i + 1] = min(255, (A[1] * wx + B[1] * wy + C[1] * wz) * e * v + g * fora); a[i + 2] = min(255, (A[2] * wx + B[2] * wy + C[2] * wz) * e * v + b * fora); } }
-    d.set(a, k * n * n * 4); if (t.userData.subiu) t.addLayerUpdate(k);
+    poeCamada(t, k, a);
   }
-  t.userData.tinta = q.id; t.needsUpdate = true;
+  fechaConjunto(t); t.userData.tinta = q.id;
 }
 /** passa para o navio tudo o que está escolhido (ou sendo experimentado) */
 export function veste(N, t) {

@@ -1,5 +1,5 @@
 // Começo de tudo: abre a cabine do capitão (o menu), prepara a viagem no navio escolhido e roda o jogo quadro a quadro.
-import { THREE, U, R, Q, NIVEL, PARAM, cena, cenaAgua, cenaTransp, camera, textura, atualizaSol, antecipa, CHEGOU, progresso as rede } from './nucleo.js';
+import { THREE, U, R, Q, NIVEL, PARAM, cena, cenaAgua, cenaTransp, camera, textura, atualizaSol, antecipa, CHEGOU, progresso as rede, MAGRO, pesado, conta as quedas, tela } from './nucleo.js';
 import { ARQ } from './pesos.js';
 import { carregaMundo, chao, leitor, LUGAR, MAR, PRINCIPAL } from './mundo.js';
 import { carregaCeu, atualizaCeu, defineHora, HORA } from './ceu.js';
@@ -38,7 +38,7 @@ import { UI, criaInterface, quadroUI, aviso, limpaAvisos, fechaGestos, mudaHora,
 import { MENU, criaMenu, carregouMenu, comecaCarga, progresso, falhou, fimCarga, abrePausa, fechaTudo, voltaCasa, abre, acao, temVolta } from './menu.js';
 import { recado, temTroca } from './telas.js';
 import { VD } from './vida.js';
-import { carregaCabine, carregaPirataMenu, voltaPirata, largaPirata, veste, entraNaCabine, direto, quadroMenu } from './cabine.js';
+import { carregaCabine, carregaPirataMenu, voltaPirata, largaPirata, acordaCabine, veste, entraNaCabine, direto, quadroMenu } from './cabine.js';
 import { PERFIL, NAVIOS, salvaPerfil } from './perfil.js';
 import { OPC, guarda, le } from './opcoes.js';
 import { mundo, criaMundo, usaMundo, apagaMundo, trocaNavio, guardaViagem } from './mundos.js';
@@ -116,7 +116,7 @@ function quadro(agora) {
 // ---------------------------------------------------------------- baixar e montar
 let montado = false, corpo = null, sons = null, temSons = false, casa = null, ocupado = false, lista = [], etapa = '', piso = 0;
 const TETO_REDE = .62, conta = () => { let a = 0, b = 0; for (const [u, n] of lista) { b += n; a += Math.min(n, CHEGOU.get(u) || 0); } return b ? a / b : 1; };
-const diz = (f, t) => { piso = Math.max(piso, f); if (t) etapa = t; progresso(piso, etapa); };
+const diz = (f, t) => { piso = Math.max(piso, f); if (t) etapa = t; progresso(piso, etapa); if (window.ETAPAS) window.ETAPAS.push([Math.round(performance.now()), piso, etapa]); };
 rede.ao = () => { if (MENU.fase === 'carrega' && lista.length) { const f = conta() * TETO_REDE; if (f > piso + .004) diz(f); } };
 const pegaCorpo = () => (corpo = corpo || carregaArmas(carregaPirata())), pegaSons = () => (sons = sons || carregaSom().then(() => { temSons = true; })), pegaCasa = () => (casa = casa || Promise.all([carregaCabine(carregouMenu), carregaPirataMenu(pegaCorpo())]));
 /** a ilha: uma vez só */
@@ -158,17 +158,22 @@ async function zarpa(id, sv = null) {
   try {
     if (montado && NAVIO.id === id && !sv) { await cortina(() => { largaPirata(); tamanho(true); fechaTudo(); solta(); }); return; } // a viagem estava parada: continua de onde ficou
     piso = 0; lista = [...(montado ? [] : [...ARQ.mundo, ...ARQ.menu.filter((q) => /pir/.test(q[0])), ]), ...(temSons ? [] : ARQ.som.filter((q) => !/taverna|pirata/.test(q[0]))), ...ARQ[id]]; pegaSons(); etapa = montado ? 'Trazendo o navio para o cais' : 'Abrindo o mapa da ilha'; comecaCarga(id); diz(.01); await respira(); await respira(); UI.jogando = false; el('hud').hidden = true;
-    const pacote = carregaNavio(id); pacote.catch(() => {}); if (!montado) { HORA.v = HORA.alvo = sv ? sv.hora || 0 : PERFIL.hora; tamanho(true); await montaIlha(); } await pegaCorpo(); diz(.85, 'Içando as velas'); await respira(); if (LUGAR.aqui.i) await viaja(0); esquece(); await montaNavio(id, pacote); const ig = sv && ILHAS[sv.ilha] ? sv.ilha : 0; if (ig) { diz(.87, 'Navegando até ' + ILHAS[ig].n); await respira(); await viaja(ig); navioAqui(); }
+    if (!montado) pesado(true); const pacote = carregaNavio(id); pacote.catch(() => {}); if (!montado) { HORA.v = HORA.alvo = sv ? sv.hora || 0 : PERFIL.hora; tamanho(true); await montaIlha(); } await pegaCorpo(); diz(.85, 'Içando as velas'); await respira(); if (LUGAR.aqui.i) await viaja(0); esquece(); await montaNavio(id, pacote); const ig = sv && ILHAS[sv.ilha] ? sv.ilha : 0; if (ig) { diz(.87, 'Navegando até ' + ILHAS[ig].n); await respira(); await viaja(ig); navioAqui(); }
     largaPirata(); defineHora(sv ? sv.hora || 0 : PERFIL.hora, true); HORA.alvo = HORA.v; tamanho(true); CAM.alvo = null; if (sv && sv.nav && !sv.nav[3]) { [NAVIO.x, NAVIO.z, NAVIO.dir] = sv.nav; NAVIO.atracado = false; }
     if (sv) { coloca(sv.x, sv.z, sv.yaw, sv.bordo ? sv.y + .6 : null); CAM.yaw = sv.cy; } else { coloca(...CHEGADA.p, CHEGADA.yaw); CAM.yaw = CHEGADA.cam; CAM.pitch = .06; voo(camera.aspect < 1 ? CHEGADA.pe : CHEGADA.vista); }
     diz(.90, 'Acendendo os lampiões'); await respira(); t0 = Math.max(t0, 12); passo(1 / 60, 0, true); enche(JOG.p); await aquece(); diz(.99, 'Tudo pronto'); await respira(); for (let i = 0; i < 3; i++) { passo(1 / 60, i); await respira(); }
-    await Promise.race([pegaSons(), espera(5000)]); ligaSom(); if (!sv) voo(innerWidth < innerHeight ? CHEGADA.pe : CHEGADA.vista); limpaAvisos(); diz(1); await espera(260); fimCarga(); solta(); toqueMenu('entra'); jaEstou(sv ? ig : -1);
+    await Promise.race([pegaSons(), espera(5000)]); ligaSom(); if (!sv) voo(innerWidth < innerHeight ? CHEGADA.pe : CHEGADA.vista); limpaAvisos(); diz(1); await espera(260); fimCarga(); solta(); toqueMenu('entra'); jaEstou(sv ? ig : -1); setTimeout(() => pesado(false), 20000);
     if (!sv) setTimeout(() => { if (UI.jogando) { const n = NAVIOS.find((q) => q.id === id); aviso(`${n.art} ${n.nome} está no cais. Suba pela prancha e pegue o leme.`); if (!le('sof_dica_armas')) { guarda('sof_dica_armas', '1'); aviso({ toque: 'Os botões do sabre e da pistola sacam e guardam a arma. O olho troca a câmera.', controle: 'Na cruz: esquerda saca o sabre, direita saca a pistola, para baixo guarda. Aperte a alavanca direita para trocar a câmera.' }[AP.modo] || 'Tecla 1 saca o sabre, 2 a pistola e 3 guarda tudo. V troca a câmera.'); } }; }, 4300); dicaCursor();
-  } catch (e) { erros.push(String(e && e.stack || e)); falhou('Não consegui preparar a viagem. Verifique a internet e tente de novo.'); } finally { ocupado = false; }
+  } catch (e) { pesado(false); erros.push(String(e && e.stack || e)); falhou('Não consegui preparar a viagem. Verifique a internet e tente de novo.'); } finally { ocupado = false; }
 }
+// o aparelho tomou a placa de vídeo de volta (pouca memória, ou o jogo ficou muito tempo escondido): abre de novo no mesmo lugar, mais leve
+let perdeu = false; tela.addEventListener('webglcontextlost', () => {
+  if (perdeu) return; perdeu = true; pesado(false); const f = MENU.fase, s = UI.jogando ? estado() : f === 'carrega' && mundo() ? { v: 2, onde: 'mundo' } : { v: 2, onde: 'casa' }; if (UI.jogando) guardaMundo(); let n = 0; try { const [k, d] = (sessionStorage.getItem('sof_perdas') || '').split('|'); n = Date.now() - d < 18e4 ? +k : 0; sessionStorage.setItem('sof_perdas', n + 1 + '|' + Date.now()); } catch (e) {}
+  if (!document.hidden) quedas.caiu(); if (n >= 3) { falhou('Este aparelho ficou sem memória para o jogo. Feche outros aplicativos e tente de novo.'); return; } if (document.hidden) document.addEventListener('visibilitychange', () => { if (!document.hidden) recarrega(s); }); else recarrega(s);
+});
 function pausa() { if (!UI.jogando || UI.menu || ocupado) return; if (!el('gestos').hidden) { fechaGestos(); prendeCursor(); return; } UI.menu = true; CTL.ligado = false; CTL.esquece(); soltaCursor(); guardaFeitos(); guardaMundo(); abrePausa(); }
 function retoma() { fechaTudo(); UI.menu = false; CTL.ligado = true; CTL.esquece(); prendeCursor(); }
-async function sai() { if (ocupado) return; guardaMundo(); ocupado = true; try { guardaFeitos(); await cortina(async () => { UI.jogando = UI.menu = false; CTL.ligado = false; el('hud').hidden = true; soltaCursor(); limpaAvisos(); guardaTudo(); limpaMarinha(); tiraFrota(); tiraFeras(); tiraFauna(); tiraKraken(); tiraSereia(); tiraEsqueletos(); MENU.viagem = NAVIO.id; MENU.pode = true; MENU.fase = 'casa'; await pegaCasa(); direto(); voltaPirata(); voltaCasa(); }); } finally { ocupado = false; } }
+async function sai() { if (ocupado) return; guardaMundo(); if (MAGRO) { guardaFeitos(); recarrega({ v: 2, onde: 'casa' }); return; } ocupado = true; try { guardaFeitos(); await cortina(async () => { UI.jogando = UI.menu = false; CTL.ligado = false; el('hud').hidden = true; soltaCursor(); limpaAvisos(); guardaTudo(); limpaMarinha(); tiraFrota(); tiraFeras(); tiraFauna(); tiraKraken(); tiraSereia(); tiraEsqueletos(); MENU.viagem = NAVIO.id; MENU.pode = true; MENU.fase = 'casa'; await pegaCasa(); await acordaCabine(); direto(); voltaPirata(); voltaCasa(); }); } finally { ocupado = false; } }
 
 // ---------------------------------------------------------------- o que o menu pede
 CAM.vista = [1, 2, 3].includes(OPC.cam) ? OPC.cam : 3; const aplica = () => { CTL.sens = OPC.sens / 100; CTL.inverte = OPC.inv; }, telaCheia = () => { const d = document; try { if (d.fullscreenElement) d.exitFullscreen(); else { const p = H.requestFullscreen && H.requestFullscreen({ navigationUI: 'hide' }); if (p && p.catch) p.catch(() => recado('O navegador não deixou usar a tela cheia.')); } } catch (e) {} };
@@ -177,14 +182,14 @@ let jaCheia = false; const primeiroToque = () => { ligaSom(); if (jaCheia || !TO
 Object.assign(MENU.ao, {
   toca: primeiroToque, entra() { entraNaCabine(); primeiroToque(); adianta(); }, zarpa: (id) => { primeiroToque(); zarpa(id); }, mundoNovo: (...a) => { primeiroToque(); return novoMundo(...a); }, mundoAbre: (...a) => { primeiroToque(); return abreMundo(...a); }, mundoTroca(id, navio, hora) { if (trocaNavio(id, navio, hora)) abreMundo(id); }, mundoApaga(id) { apagaMundo(id); if (noMundoDe === id) { noMundoDe = null; MENU.viagem = null; } }, filme: () => passaFilme(), viaja: (i) => { fechaTudo(); levaPara(i, noConves); }, veste, som: toqueMenu, volume: aplica, sai, fechaPausa: retoma, tela: telaCheia,
   hora(v) { if (UI.jogando) mudaHora(v); }, gesto(k) { ENT.gesto = k; }, vista(v) { if (NAVIO.id) trocaVista(v); else CAM.vista = v; }, acampamento() { levaPara(0, () => { aoPorto(); JOG.modo = 'chao'; CAM.alvo = null; coloca(...CHEGADA.p, CHEGADA.yaw); CAM.yaw = CHEGADA.cam; }); },
-  qualidade(q) { guarda('sof_qualidade', q); recarrega(UI.jogando ? estado() : { v: 2, onde: 'casa', abre: 'imagem' }); }, bandeira() { if (NAVIO.id && NAVIO.pinta) NAVIO.pinta(); },
+  qualidade(q) { quedas.zera(); guarda('sof_qualidade', q); recarrega(UI.jogando ? estado() : { v: 2, onde: 'casa', abre: 'imagem' }); }, bandeira() { if (NAVIO.id && NAVIO.pinta) NAVIO.pinta(); },
   async arquivo(f) { recado('Vestindo o seu modelo…'); try { const b = await f.arrayBuffer(); recado(await troca(b)); temTroca(true); if (!(await guardaModelo(b))) recado('Pronto! Mas este navegador não deixa guardar o modelo para a próxima vez.'); } catch (e) { recado(String(e.message || e)); } },
   async original() { desfaz(); await guardaModelo(null); temTroca(false); recado('O pirata original voltou.'); if (PERSONAGEM) buscaModelo(PERSONAGEM).then(troca).then(recado).catch(() => {}); },
 });
 /** o botão voltar do Android, no aplicativo: responde se o jogo já cuidou dele; se não, o aplicativo vai para trás */
 window.VOLTAR = () => { const f = MENU.fase; if (f === 'titulo') return false; if (f === 'filme') { FILME.toca(); return true; } if (f === 'carrega' || ocupado) return true; if (UI.jogando && !UI.menu) { pausa(); return true; } if (!temVolta()) return false; acao('volta'); return true; };
 /** enquanto a pessoa olha o menu, a ilha e o último navio usado já vêm chegando */
-let adiantou = false; async function adianta() { if (adiantou || (navigator.connection && navigator.connection.saveData)) return; adiantou = true; await pegaCasa().catch(() => {}); await espera(400); const n = (g) => ARQ[g].map((q) => q[0]); await antecipa([...n('mundo'), ...n(PERFIL.navio)], TOQUE ? 2 : 4); pegaSons(); }
+let adiantou = false; async function adianta() { if (adiantou || (navigator.connection && navigator.connection.saveData)) return; adiantou = true; await pegaCasa().catch(() => {}); await espera(400); const n = (g) => ARQ[g].map((q) => q[0]); await antecipa([...n('mundo'), ...n(PERFIL.navio)], TOQUE || MAGRO ? 2 : 4); if (!MAGRO) pegaSons(); }
 async function modeloMeu() { const g = await modeloGuardado().catch(() => null); if (!g && !PERSONAGEM) return; try { recado(await troca(g || await buscaModelo(PERSONAGEM))); temTroca(!!g); } catch (e) { recado(String(e.message || e)); } }
 
 // ---------------------------------------------------------------- abrir

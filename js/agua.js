@@ -180,7 +180,7 @@ void main(){
   col=neblina(col,vMundo); gl_FragColor=vec4(col,1.); }`;
 let mar = null;
 export async function carregaAgua() {
-  const im = await imagem('ruido.webp'); RU = pixels(im); rn = im.width; UA.uEsp.value = CH.uEspT.value = await textura('espuma.webp', { max: Q.nome === 'leve' ? 512 : 1024 });
+  const im = await imagem('ruido.webp'); rn = im.width; RU = pixels(im); UA.uEsp.value = CH.uEspT.value = await textura('espuma.webp', { max: Q.nome === 'leve' ? 512 : 1024 });
   const un = Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.lights), UA), mt = new THREE.ShaderMaterial({ uniforms: un, lights: true, side: THREE.DoubleSide, defines: { SSR: Q.ssr | 0 }, vertexShader: VERT, fragmentShader: FRAG.replace(/NLUZ/g, 'NLUZ_') .replace(/NLUZ_/g, String(U.uLuzP.value.length)) }); mt.onBeforeCompile = () => {}; mar = new THREE.Group(); for (const fu of [false, true]) { const q = new THREE.Mesh(grade(fu), mt); q.frustumCulled = false; q.receiveShadow = true; mar.add(q); } cenaAgua.add(mar); cenaAgua.children.push(...SOL.luzes); // as mesmas luzes (e sombras) da cena sólida
   // a cena da água precisa das mesmas luzes para ter as sombras
 }
