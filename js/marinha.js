@@ -18,7 +18,7 @@ const J = TRAFEGO.jeito;
 const enxerga = () => 430 - 170 * HORA.luz;
 /** o navio do jogador está no mar, com ele a bordo, e fora das águas protegidas do porto dos piratas? */
 const noMar = () => NAVIO.id && !NAVIO.atracado && !NAVIO.manobra && (JOG.aBordo || hypot(JOG.p.x - NAVIO.x, JOG.p.z - NAVIO.z) < 60);
-const abrigo = () => !!MAR.perto && MAR.perto.i === 0 && MAR.costa < 190;
+const abrigo = () => !!MAR.perto && MAR.perto.i === 0 && MAR.costa < 190 && NAVIO.x > -120; // só a baía da vila; o porto da cidade é da Marinha
 const visivel = (n, d = enxerga()) => noMar() && !abrigo() && dist(n, EU) < d;
 /** a velocidade que o navio do jogador consegue fazer agora */
 const vEu = () => NAVIO.f.vel * (1 + 1.05 * MAR.livre) * .92;

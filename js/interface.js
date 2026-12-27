@@ -2,7 +2,7 @@
 import { h, ico, glifo, lacre } from './pecas.js';
 import { MEDALHAS } from './perfil.js';
 import { HORA } from './ceu.js';
-import { NAVIO } from './navio.js';
+import { NAVIO, PORTO } from './navio.js';
 import { JOG, CAM, ENT } from './jogador.js';
 import { ACAO, ARMA } from './acoes.js';
 import { PT as PISTOLA } from './pistola.js';
@@ -62,6 +62,6 @@ export function quadroUI(dt) {
 export const dicaCursor = () => { if (AP.modo === 'teclado' && !cursorPreso()) aviso('Clique na tela para olhar em volta com o mouse.'); };
 
 // ---------------------------------------------------------------- estado para voltar ao mesmo lugar depois de abrir de novo
-export const estado = () => ({ v: 2, onde: 'jogo', ilha: LUGAR.aqui ? LUGAR.aqui.i : 0, navio: NAVIO.id, x: +JOG.p.x.toFixed(2), y: +JOG.p.y.toFixed(2), z: +JOG.p.z.toFixed(2), yaw: +JOG.yaw.toFixed(2), cy: +CAM.yaw.toFixed(2), hora: Math.round(HORA.alvo), bordo: JOG.aBordo, nav: [NAVIO.x, NAVIO.z, NAVIO.dir, NAVIO.atracado ? 1 : 0] });
+export const estado = () => ({ v: 2, onde: 'jogo', ilha: LUGAR.aqui ? LUGAR.aqui.i : 0, navio: NAVIO.id, x: +JOG.p.x.toFixed(2), y: +JOG.p.y.toFixed(2), z: +JOG.p.z.toFixed(2), yaw: +JOG.yaw.toFixed(2), cy: +CAM.yaw.toFixed(2), hora: Math.round(HORA.alvo), bordo: JOG.aBordo, nav: [NAVIO.x, NAVIO.z, NAVIO.dir, NAVIO.atracado ? 1 + PORTO.k : 0] });
 export function recarrega(s) { try { sessionStorage.setItem('sof_estado', JSON.stringify(s)); } catch (e) {} location.reload(); }
 export function estadoSalvo(d) { let s = d && d.v === 2 ? d : null; if (!s) { try { s = JSON.parse(sessionStorage.getItem('sof_estado') || 'null'); sessionStorage.removeItem('sof_estado'); } catch (e) { s = null; } } return s && s.v === 2 && (s.onde === 'casa' || s.onde === 'mundo' || [s.x, s.y, s.z, s.yaw, s.cy].every(Number.isFinite)) ? s : null; }

@@ -31,7 +31,7 @@ const VE = { leve: [4600, 1500, 1500], media: [6800, 2400, 2500], alta: [8400, 2
 const PRONTAS = new Map(), pedidos = new Set(); let obra = null, falha = 0, tFig = 0, tAviso = 0;
 export async function carregaMapa() {
   const [m, f] = await Promise.all([dados('mundo'), dados('ilhas'), carregaLonge()]); RAIO = m.raio; ARQS.push(...m.arq.map((a, i) => ({ i, ...a })));
-  m.ilhas.forEach((v, i) => { const q = { i, d: 1e9, px: 0, pz: 0 }; m.campos.forEach((c, k) => { q[c] = v[k]; }); q.F = f[q.m]; q.raio = q.F.raio * q.s; q.topo = q.F.topo * q.s; ILHAS.push(q); });
+  m.ilhas.forEach((v, i) => { const q = { i, d: 1e9, px: 0, pz: 0 }; m.campos.forEach((c, k) => { q[c] = v[k]; }); q.F = f[q.m]; q.ox = q.F.cx || 0; q.oz = q.F.cz || 0; q.raio = q.F.raio * q.s; q.topo = q.F.topo * q.s; ILHAS.push(q); });
 }
 /** a ilha principal já está montada (casa): prepara todas as outras para serem vistas de longe */
 export function iniciaMapa(casa) {
@@ -46,7 +46,7 @@ export function troca(l) {
   const a = LUGAR.aqui, q = l.q, dx = a.q.x - q.x, dz = a.q.z - q.z; if (a === l) return;
   a.g.visible = false; a.perto = false; a.some = 0; a.q.u.uSome.value = 0; if (a.q.uFig) { a.q.uFig.uFig.value.set(0, 1); a.q.uFig.uSome.value = 0; }
   U.uOrig.value.set(q.x, q.z); LUGAR.aqui = l; usaMapa(l.mapa, l.casa); usaPaleta(q.c, q.v, l.casa ? 1 : 0); usaVulcao(l); usaSolidos(l.solidos, l.troncos); usaPlantas(l.plantas, l.capim); usaFundo(l); l.perto = false; l.some = 0; l.mostra = l.casa ? 1e9 : 0; l.g.visible = false;
-  deslocaNavio(dx, dz); deslocaJogador(dx, dz); deslocaAcoes(dx, dz); deslocaFeras(dx, dz); deslocaFauna(dx, dz); deslocaKraken(dx, dz); deslocaSereia(dx, dz); deslocaParticulas(dx, dz); deslocaExplosoes(dx, dz); deslocaAgua(dx, dz); usaBichos(l, dx, dz); SOL.centro = l.casa ? [6, 0, 4] : [0, 0, 0]; SOL.forca = 4; for (const p of ILHAS) situa(p, q.x, q.z);
+  deslocaNavio(dx, dz); deslocaJogador(dx, dz); deslocaAcoes(dx, dz); deslocaFeras(dx, dz); deslocaFauna(dx, dz); deslocaKraken(dx, dz); deslocaSereia(dx, dz); deslocaParticulas(dx, dz); deslocaExplosoes(dx, dz); deslocaAgua(dx, dz); usaBichos(l, dx, dz); SOL.centro = l.casa ? LESTE : [0, 0, 0]; SOL.forca = 4; for (const p of ILHAS) situa(p, q.x, q.z);
 }
 /** mostra a ilha em uso inteira de uma vez (depois de uma tela de carregamento) */
 export function mostraJa() { const l = LUGAR.aqui, q = l.q; l.perto = true; l.some = 1; l.g.visible = true; for (const o of l.pedacos) o.visible = true; l.mostra = 1e9; q.u.uSome.value = 1; q.lo.visible = false; }
@@ -66,13 +66,20 @@ export function esquece() { for (const l of [...PRONTAS.values()]) if (!l.casa &
 /** guarda só as ilhas montadas mais próximas: a principal fica sempre */
 function limpa(nova) { const L = [...PRONTAS.values()].filter((l) => !l.casa && l !== LUGAR.aqui && l.i !== nova).sort((a, b) => a.q.d - b.q.d); for (const l of L.slice(max(0, GUARDA - 1))) { PRONTAS.delete(l.i); largaLugar(l); } }
 
+/** distância até a praia da ilha q, a partir de um ponto do mundo. A principal é comprida: vale a mais perto das suas rodas [x, z, raio] */
+export function costaDe(q, x, z) { const B = q.F.bolas; if (!B) return hypot(q.x - x, q.z - z) - q.raio; let m = 1e9; for (const [a, b, r] of B) m = min(m, hypot(q.x + a - x, q.z + b - z) - r); return m; }
+/** as rodas que cobrem a ilha q, em lugar do mundo: quem navega desvia delas */
+export const rodasDe = (q) => q.F.bolas ? q.F.bolas.map(([a, b, r], k) => ({ i: q.i, k, x: q.x + a, z: q.z + b, raio: r })) : [{ i: q.i, k: 0, x: q.x, z: q.z, raio: q.raio }];
+/** o meio da sombra do sol de longe: na ilha principal ela cobre o lado da vila ou o lado da cidade */
+const LESTE = [6, 0, 4], OESTE = [-262, 0, -14];
+
 // ---------------------------------------------------------------- a cada quadro
 /** ref = quem viaja (o pirata, ou a câmera nas fotos) */
 export function atualizaMapa(dt, ref) {
   const l = LUGAR.aqui; if (!l || !ILHAS.length) return; const a = l.q, px = ref.x + a.x, pz = ref.z + a.z; let m = null, em = 1e9, costa = 1e9, viz = null, ev = 1e9;
-  for (const q of ILHAS) { q.d = hypot(q.x - px, q.z - pz); const e = q.d - q.R, c = q.d - q.raio; if (c < costa) { costa = c; MAR.perto = q; } if (e < em) { em = e; m = q; } if (q !== a && e < ev) { ev = e; viz = q; } }
+  for (const q of ILHAS) { q.d = hypot(q.x + q.ox - px, q.z + q.oz - pz); const e = q.d - q.R, c = costaDe(q, px, pz); if (c < costa) { costa = c; MAR.perto = q; } if (e < em) { em = e; m = q; } if (q !== a && e < ev) { ev = e; viz = q; } }
   if (m !== a && a.d > a.R && em < a.d - a.R - 25) { const p = PRONTAS.get(m.i); if (p && p.pronto) { troca(p); return atualizaMapa(dt, ref); } }
-  MAR.costa = costa; MAR.livre = ss(230, 420, costa);
+  MAR.costa = costa; MAR.livre = ss(230, 420, costa); if (l.casa) { const c = ref.x < -150 ? OESTE : ref.x > -110 ? LESTE : SOL.centro; if (c !== SOL.centro) { SOL.centro = c; SOL.forca = 4; } }
   // ---- a ilha em uso: de perto ou de longe
   if (l.perto ? a.d > a.R + 25 : a.d < a.R) { l.perto = !l.perto; if (l.perto) { l.g.visible = true; SOL.forca = 4; } }
   if (l.perto) { if (l.mostra < l.pedacos.length) { l.pedacos[l.mostra++].visible = true; if (l.mostra === l.pedacos.length) SOL.forca = 4; } else l.some = min(1, l.some + dt / 1.2); } else if (l.some > 0) { l.some = max(0, l.some - dt / 1.2); if (l.some === 0) l.g.visible = false; }
@@ -86,7 +93,7 @@ export function atualizaMapa(dt, ref) {
   }
   // ---- a próxima ilha: baixa os arquivos cedo e monta quando o navio chega mais perto
   if (falha > 0) falha -= dt; if (viz && !PRONTAS.has(viz.i)) { if (viz.d < viz.R + CHAMA && !pedidos.has(viz.m) && falha <= 0) { pedidos.add(viz.m); antecipa(arquivosDo(viz.m), 2).catch(() => pedidos.delete(viz.m)); } if (ev < MONTA && !obra && falha <= 0) monta(viz).catch(() => {}); }
-  MAR.trava.length = 0; tAviso -= dt; for (const q of ILHAS) if (q !== a && q.d < q.R + 400 && !(PRONTAS.get(q.i) || {}).pronto) { MAR.trava.push({ x: q.x - a.x, z: q.z - a.z, r: q.raio + 150 }); if (q.d < q.raio + 190 && tAviso < 0) { tAviso = 30; aviso(q.n + ' ainda está saindo da neblina. Espere só um instante.'); } }
+  MAR.trava.length = 0; tAviso -= dt; for (const q of ILHAS) if (q !== a && q.d < q.R + 400 && !(PRONTAS.get(q.i) || {}).pronto) { for (const b of rodasDe(q)) MAR.trava.push({ x: b.x - a.x, z: b.z - a.z, r: b.raio + 150 }); if (costaDe(q, px, pz) < 190 && tAviso < 0) { tAviso = 30; aviso(q.n + ' ainda está saindo da neblina. Espere só um instante.'); } }
   if (MAR.borda > 0 && tAviso < 0) { tAviso = 40; aviso('Aqui acaba o mar conhecido: a correnteza empurra o navio de volta.'); }
 }
 /** o nome do lugar no mapa, para mostrar à pessoa */

@@ -9,7 +9,7 @@ import { lampiao } from './cenario.js';
 import { luz } from './luzes.js';
 import { fogueira } from './fogo.js';
 import { poeBau } from './tesouro.js';
-const PI = Math.PI, NQ = Math.max(0, ['leve', 'media', 'alta', 'ultra'].indexOf(Q.nome)), N = 10, CAMADAS = ['reboco', 'gasto', 'tabua', 'ripa', 'pedra', 'telha', 'palha', 'piso', 'viga', 'placa'], COL = {}, JAN = {};
+const PI = Math.PI, NQ = Math.max(0, ['leve', 'media', 'alta', 'ultra'].indexOf(Q.nome)), N = 18, CAMADAS = ['reboco', 'gasto', 'tabua', 'ripa', 'pedra', 'telha', 'palha', 'piso', 'viga', 'placa'], COL = {}, JAN = {};
 /** nome, x, z, giro (para onde olha a frente), degraus na entrada */
 export const VILA = [['taverna', 10.4, -21, PI / 2, .50], ['armaria', 30.2, -19.6, -PI / 2, .36], ['casa_b', 30.4, -28.6, -PI / 2, .36], ['casa_a', 10.4, -31.4, PI / 2, .36], ['casa_b2', 25.6, -51.2, 0, .36], ['casa_a2', 16.2, -50.6, .34, .36], ['casa_a3', 35.2, -50.2, -.42, .36], ['forja', 38.8, -31.2, PI, .12],
   ['barraca_a', 15.4, -36.8, PI / 2, .02], ['barraca_b', 15.8, -41.4, PI / 2 - .22, .02], ['barraca_c', 32.6, -42.6, -PI / 2 - .35, .02], ['poco', 24, -37, .3, .12], ['estaleiro', 45, -3.2, -PI / 2 + .08, .30], ['casa_c', 42.4, -17.6, .14, .40], ['casa_c', 52.4, -18.2, -.22, .40], ['casa_a2', 47.4, -45.2, .1, .36], ['casa_c', 57.4, -45.6, -.16, .40], ['casa_a3', 56.6, -30.6, PI - .1, .36], ['casa_c', 1.6, -40.4, 1.35, .40], ['cerca', 6.2, -38.2, 1.45, 0], ['cerca', 41.6, -47.4, .1, 0], ['cerca', 52.6, -47.2, .05, 0]];
@@ -18,9 +18,11 @@ const RAIO = { taverna: 8.4, armaria: 6.6, casa_a: 4.8, casa_a2: 4.8, casa_a3: 4
 export const naVila = (x, z, m = 0) => { if (x < -6 || x > 68 || z > 9 || z < -62) return false; for (const v of VILA) if (Math.hypot(x - v[1], z - v[2]) < RAIO[v[0]] + m) return true; return Math.hypot(x - 24, z + 37) < 9.5 + m * .4 || (z < -4 && z > -30 && Math.abs(x - 20.8) < 3.4 + m * .4); };
 export async function carregaVila() {
   const n2 = (k) => String(k).padStart(2, '0'), lado = Q.nome === 'leve' ? 256 : Q.nome === 'media' ? 512 : Math.min(1024, Q.tex), L = Array.from({ length: N }, (_, i) => 'vila' + n2(i)); const [tC, tN, g] = await Promise.all([conjunto(L.map((x) => x + '_c.webp'), true, lado), conjunto(L.map((x) => x + '_n.webp'), false, lado), modelo('vila')]);
-  MOB.v = materialArranjo('v', tC, tN); g.scene.updateMatrixWorld(true); const J = {}; g.scene.traverse((o) => { if (!o.isMesh) return; const [nome, mt, l] = (o.name.indexOf('|') < 0 ? o.parent.name : o.name).split('|'); if (mt === 'col') { COL[nome] = o; return; } if (mt === 'jan') { JAN[nome] = o; return; } const k = nome + '|' + l; (J[k] = J[k] || []).push(prepara(o, CAMADAS.indexOf(mt))); });
+  TEXV[0] = tC; TEXV[1] = tN; MOB.v = materialArranjo('v', tC, tN); g.scene.updateMatrixWorld(true); const J = {}; g.scene.traverse((o) => { if (!o.isMesh) return; const [nome, mt, l] = (o.name.indexOf('|') < 0 ? o.parent.name : o.name).split('|'); if (mt === 'col') { COL[nome] = o; return; } if (mt === 'jan') { JAN[nome] = o; return; } const k = nome + '|' + l; (J[k] = J[k] || []).push(prepara(o, CAMADAS.indexOf(mt))); });
   for (const k in J) { const [nome, l] = k.split('|'), O = OBJ[nome] = OBJ[nome] || { geo: [], tipo: 'v', mat: MOB.v }; O.geo[+l] = J[k].length > 1 ? GeoUtil.mergeGeometries(J[k]) : J[k][0]; O.geo[+l].computeBoundingSphere(); }
 }
+/** as folhas de textura das construções (a cidade usa as mesmas) */
+export const TEXV = [];
 export const PRECO = {}; const _m = new THREE.Matrix4();
 /** ponto da construção k (medidas dela) no lugar do mundo */
 export const naCasa = (k, x, y, z) => V3(x, y, z).applyMatrix4(VILA[k].M); export const giroCasa = (k, ry = 0) => VILA[k][3] + ry;

@@ -1,7 +1,7 @@
 // A tripulação do navio: cada marinheiro tem os seus serviços, anda pelo convés, pelas escadas e pelas salas, e espera a ordem do capitão.
 // O chão por onde dá para andar foi medido antes (ferramentas/conves.sh -> modelos/conves.json); tudo aqui está nas medidas do navio (z para a proa, x para bombordo).
 import { V3, THREE, U, dados } from './nucleo.js';
-import { NAVIO, PORTO, atraca, podeAtracar, encosta } from './navio.js';
+import { NAVIO, PORTO, atraca, podeAtracar, encosta, lugarDoBerco } from './navio.js';
 import { MAR, CASA } from './mundo.js';
 import { ILHAS, ancora } from './mapa.js';
 import { rumo } from './rumo.js';
@@ -97,7 +97,7 @@ const PIL = { briga: false, q: null, c: null, m: null, fase: 0, pronto: false, a
 /** a ilha para onde a tripulação está levando o navio, ou null */
 export const viagem = () => PIL.q;
 /** por onde entrar e onde parar na ilha q, em lugar do mundo: vem do mar aberto e aponta a proa para a praia (na principal, para o cais) */
-function porto(q) { if (!q.i) return [PORTO.x + 14, q.raio + 125, PORTO.x + 8, PORTO.z + 24]; const [x, z] = ancora(q), r = hypot(x, z) || 1, k = max(r + 70, q.raio + 110) / r; return [q.x + x * k, q.z + z * k, q.x + x, q.z + z]; }
+function porto(q) { if (!q.i) { const [bx, bz] = lugarDoBerco(0); return [bx + 14, q.raio + 125, bx + 8, bz + 24]; } const [x, z] = ancora(q), r = hypot(x, z) || 1, k = max(r + 70, q.raio + 110) / r; return [q.x + x * k, q.z + z * k, q.x + x, q.z + z]; }
 function para() { const P = PIL, m = P.m; P.q = P.c = P.m = null; P.briga = false; if (m && m.ordem === 'leme') { m.ordem = null; m.t = sorte(.1, .6); } }
 /** sente o fundo à frente e escolhe o caminho mais parecido com a que tenha água funda */
 function tateia(a) { const N = NAVIO, L = N.vel > 5 ? [16, 34, 54] : [14, 30], f = (b) => { let q = 0; for (const d of L) q += encosta(N.x + sin(b) * d, N.z + cos(b) * d, b); return q; }; let m = a, mq = f(a); if (mq < .02) return a; for (let k = 1; k < 9; k++) for (const s of [PIL.s, -PIL.s]) { const b = a + s * k * .34, c = f(b); if (c < mq - .01) { mq = c; m = b; } if (c < .02) { PIL.s = s; return b; } } return m; }

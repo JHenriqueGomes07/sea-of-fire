@@ -31,22 +31,22 @@ vec3 corLonge(vec3 P, vec3 N){ // as mesmas manchas do chão e da rocha de perto
   return c; }
 `;
 const GEO = {}; let LONGE = null;
-function geometria(molde, l) { // as posições vêm em inteiros (1/128 m); quem acerta o tamanho é a matriz da malha
+function geometria(molde, l) { // as posições vêm em inteiros (1/128 m; na principal, que é maior, 1/64 m a partir do meio dela); quem acerta o tamanho é a matriz da malha
   const k = molde + l; if (GEO[k]) return GEO[k]; const { nv, a, i } = abreMalha(LONGE[molde][l], 12), s = new Int16Array(a.buffer), p = new Int16Array(nv * 4), c = new Uint8Array(nv * 4), n = new Int8Array(nv * 4), g = new THREE.BufferGeometry();
   for (let q = 0; q < nv; q++) { const o = q * 4, b = q * 12; p[o] = s[q * 6]; p[o + 1] = s[q * 6 + 1]; p[o + 2] = s[q * 6 + 2]; c[o] = a[b + 6]; c[o + 1] = a[b + 7]; c[o + 2] = a[b + 8]; n[o] = a[b + 9]; n[o + 1] = a[b + 10]; n[o + 2] = a[b + 11]; }
   const at = (d, w) => new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(d, 4), 3, 0, w); g.setAttribute('position', at(p, false)); g.setAttribute('normal', at(n, true)); g.setAttribute('aCo', at(c, true)); g.setIndex(new THREE.BufferAttribute(i, 1)); g.computeBoundingSphere(); g.boundingSphere.radius *= 1.05; return (GEO[k] = g);
 }
 function material(q) {
-  const P = PALETAS[q.c], u = q.u = { kA: { value: new THREE.Vector3(...P.a) }, kR: { value: new THREE.Vector3(...P.r) }, kV: { value: new THREE.Vector3(...corMato(q.c, q.v)) }, kS: { value: new THREE.Vector2(...P.s) }, kU: { value: q.m === 'vulcao' ? V4(1, 30, 22.5 * q.s, 54 * q.s) : V4(0, 30, 22, 54) }, uSome: { value: 0 }, uEscY: { value: q.s / 128 } };
+  const P = PALETAS[q.c], u = q.u = { kA: { value: new THREE.Vector3(...P.a) }, kR: { value: new THREE.Vector3(...P.r) }, kV: { value: new THREE.Vector3(...corMato(q.c, q.v)) }, kS: { value: new THREE.Vector2(...P.s) }, kU: { value: q.m === 'vulcao' ? V4(1, 30, 22.5 * q.s, 54 * q.s) : V4(0, 30, 22, 54) }, uSome: { value: 0 }, uEscY: { value: q.s / (q.F.esc || 128) }, uMeio: { value: new THREE.Vector2(q.ox, q.oz) } };
   const m = new THREE.MeshStandardMaterial({ roughness: .95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   return remenda(m, 'longe', (s) => { Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCo; varying vec3 vCo; varying vec2 vLoc; uniform float uEscY;').replace('#include <begin_vertex>', `vec3 transformed=position; vec3 m0=(modelMatrix*vec4(transformed,1.)).xyz; vLoc=m0.xz-modelMatrix[3].xz; vCo=aCo; { vec2 d=m0.xz-cameraPosition.xz; transformed.y-=dot(d,d)*${QUEDA}/uEscY; }`).replace('#include <fog_vertex>', 'vMundo=m0;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCo; varying vec3 vCo; varying vec2 vLoc; uniform float uEscY; uniform vec2 uMeio;').replace('#include <begin_vertex>', `vec3 transformed=position; vec3 m0=(modelMatrix*vec4(transformed,1.)).xyz; vLoc=m0.xz-modelMatrix[3].xz+uMeio; vCo=aCo; { vec2 d=m0.xz-cameraPosition.xz; transformed.y-=dot(d,d)*${QUEDA}/uEscY; }`).replace('#include <fog_vertex>', 'vMundo=m0;');
     s.fragmentShader = '#define SEM_MOLHADO\n#define LUZ_EXTRA luzSol*=mix(.35,1.,smoothstep(.15,.75,vCo.r));\n' + s.fragmentShader.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + FRAG).replace('#include <map_fragment>', 'if(uSome>.004&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<uSome) discard; vec3 nW=normalize((vec4(normalize(vNormal),0.)*viewMatrix).xyz); diffuseColor.rgb=corLonge(vMundo,nW);').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=vCo.r*lgS; reflectedLight.indirectSpecular*=vCo.r*.25;'); });
 }
 export async function carregaLonge() { await MeshoptDecoder.ready; LONGE = await dados('ilhas_longe'); }
 /** prepara a ilha q (da lista do mundo) para ser vista de longe */
 export function criaLonge(q) {
-  q.lo = new THREE.Group(); q.mat = material(q); q.mal = [0, 1].map((l) => { const m = new THREE.Mesh(geometria(q.m, l), q.mat); m.scale.set(q.s / 128 * (q.e ? -1 : 1), q.s / 128, q.s / 128); m.updateMatrix(); m.matrixAutoUpdate = false; m.name = 'longe_' + q.m; q.lo.add(m); return m; }); q.lo.rotation.y = q.g; q.lo.matrixAutoUpdate = false; cena.add(q.lo);
+  q.lo = new THREE.Group(); q.mat = material(q); q.mal = [0, 1].map((l) => { const m = new THREE.Mesh(geometria(q.m, l), q.mat), k = q.s / (q.F.esc || 128); m.scale.set(k * (q.e ? -1 : 1), k, k); m.position.set(q.ox, 0, q.oz); m.updateMatrix(); m.matrixAutoUpdate = false; m.name = 'longe_' + q.m; q.lo.add(m); return m; }); q.lo.rotation.y = q.g; q.lo.matrixAutoUpdate = false; cena.add(q.lo);
 }
 
 // ---------------------------------------------------------------- as árvores de longe: figuras planas que olham para a câmera

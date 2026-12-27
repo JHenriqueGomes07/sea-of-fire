@@ -48,18 +48,17 @@ export const U = {
   tMapaL: { value: null }, uMapaL: { value: V4(0, 0, 0, 0) }, // mapa de luz que a lente da cripta joga no teto
   uPorao: { value: null }, uPoraoM: { value: new THREE.Matrix4() }, uPoraoOn: { value: 0 }, uPorao0: { value: V3(-6, .6, -23.2) }, uPoraoT: { value: V3(12, 10.8, 40.8) }, // quanto do céu chega em cada canto do navio
   uLava: { value: V4(0, 0, 21, 0) }, uVul: { value: V4(0, 30, 22, 54) }, // lava da cratera (altura, força da luz, raio); ilha de vulcão (quanto, altura da cinza, raio da cratera, altura da lava)
-  uOrig: { value: V4(0, 0, 0, 0) }, uPasso: { value: .5 }, // onde fica no mundo a ilha em uso; distância entre os pontos do mapa dela
+  uOrig: { value: V4(0, 0, 0, 0) }, uMapa: { value: V4(0, 0, 1 / 512, 512) }, uPasso: { value: .5 }, // onde fica no mundo a ilha em uso; centro, 1/tamanho e tamanho do mapa dela; distância entre os pontos
 };
 export const NLUZ = Q.nome === 'leve' ? 4 : 7; for (let i = 0; i < NLUZ; i++) { U.uLuzP.value.push(V4(0, -999, 0, 0)); U.uLuzC.value.push(V3()); U.uLuzS.value.push(V4(-1e4, 1e4, -1e4, 1e4)); }
 { const t = new THREE.Data3DTexture(new Uint8Array([128, 128, 128, 255]), 1, 1, 1); t.needsUpdate = true; U.uPorao.value = t; }
-export const MUNDO = { tam: 512, n: 1024 };
 
 // ---------------------------------------------------------------- funções comuns dos efeitos (GLSL)
 export const GLSL = /* glsl */`
-uniform float uT, uMare, uAmb, uSubm, uCav; uniform vec4 uLuzP[NLUZ]; uniform vec3 uLuzC[NLUZ]; uniform vec3 uSolDir, uSolCor, uAgK; uniform vec4 uNeb, uVento, uJog, uOrig, uLava, uVul; uniform float uPasso;
+uniform float uT, uMare, uAmb, uSubm, uCav; uniform vec4 uLuzP[NLUZ]; uniform vec3 uLuzC[NLUZ]; uniform vec3 uSolDir, uSolCor, uAgK; uniform vec4 uNeb, uVento, uJog, uOrig, uLava, uVul, uMapa; uniform float uPasso;
 uniform sampler2D uCeu, uCaust, uRuido, uMundo; uniform vec4 uLuzS[NLUZ]; uniform highp sampler3D uPorao; uniform mat4 uPoraoM; uniform float uPoraoOn; uniform vec3 uPorao0,uPoraoT;
-#define MUNDO_TAM 512.0
-vec4 mundoEm(vec2 p){ return textureLod(uMundo, p/MUNDO_TAM+.5, 0.); }
+vec2 noMapa(vec2 p){ return (p-uMapa.xy)*uMapa.z+.5; }
+vec4 mundoEm(vec2 p){ return textureLod(uMundo, noMapa(p), 0.); }
 vec3 ceuEm(vec3 d, float lod){ float az=atan(d.z,d.x)*.15915494; float el=asin(clamp(d.y,0.,1.))*.63661977; vec3 v=textureLod(uCeu, vec2(az,max(el,.004)), lod).rgb; return v; }
 float nuvemSombra(vec2 p){ vec2 q=(p+uOrig.xy)*.0017+uT*vec2(.0011,.0006); float n=textureLod(uRuido,q,0.).r*.65+textureLod(uRuido,q*2.7+.3,0.).r*.35; return mix(1.,.62,smoothstep(.50,.66,n)); }
 float caustica(vec3 p, float prof){ vec2 q=p.xz+uSolDir.xz/max(uSolDir.y,.3)*prof; float a=textureLod(uCaust,q/7.3,clamp(prof*.35,0.,3.)).r; float b=textureLod(uCaust,q.yx/11.9+.37,clamp(prof*.3,0.,3.)).r; float c=a*b*1.35+a*.2; return mix(1.,.42+c*1.25,smoothstep(0.,.5,prof)*exp(-prof*.10)); }

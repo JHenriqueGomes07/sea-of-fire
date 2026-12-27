@@ -1,16 +1,16 @@
 // Mundo: alturas do terreno, tempo de chegada das ondas e tipo de chão da ilha onde o pirata está.
-// Cada ilha tem o seu mapa de 512 m x 512 m, sempre com o centro da ilha no ponto (0,0). Quando o navio troca de ilha, o mapa troca junto (veja mapa.js).
-import { THREE, U, imagem, pixels, dados, solta } from './nucleo.js';
+// Cada ilha tem o seu mapa de 512 m x 512 m com o centro no ponto (0,0); o da principal é maior, 800 m, e fica deslocado para o oeste, onde está a cidade. Quando o navio troca de ilha, o mapa troca junto (veja mapa.js).
+import { THREE, U, Q, imagem, pixels, dados, solta } from './nucleo.js';
 export const TAM = 512; const HA = -34, HB = 110, TA = -10, TB = 90, F = THREE.DataUtils.toHalfFloat;
 /** mapa de n x n pontos: H altura, T chegada da onda, S mata (0 areia, 1 mata), A sombra em terra e, onde é fundo, o quanto o mar é aberto (0 abrigado, 1 aberto) */
-export const novoMapa = (n) => ({ n, H: new Float32Array(n * n), T: new Float32Array(n * n), S: new Float32Array(n * n), A: new Float32Array(n * n), tex: null });
+export const novoMapa = (n, tam = TAM, cx = 0, cz = 0) => ({ n, tam, cx, cz, H: new Float32Array(n * n), T: new Float32Array(n * n), S: new Float32Array(n * n), A: new Float32Array(n * n), tex: null });
 export const FUNDO_ABRE = -.8; // mais fundo que isto, o quarto número do mapa diz o quanto o mar é aberto
 export function texturaDoMapa(m, d = new Uint16Array(m.n * m.n * 4)) { const t = new THREE.DataTexture(d, m.n, m.n, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; t.onUpdate = solta; return t; }
 export const pontoDaTextura = (m, d, i) => { const k = i * 4; d[k] = F(m.H[i]); d[k + 1] = F(m.T[i]); d[k + 2] = F(m.S[i]); d[k + 3] = F(m.A[i]); };
-let N = 1024, H = null, T = null, S = null, A = null;
+let N = 1024, K = 2, OX = 256, OZ = 256, H = null, T = null, S = null, A = null;
 /** o mapa em uso; CASA = estamos na ilha principal (cais, acampamento, caverna...) */
 export let MAPA = null, CASA = true;
-export function usaMapa(m, casa = false) { MAPA = m; CASA = casa; N = m.n; H = m.H; T = m.T; S = m.S; A = m.A; U.uMundo.value = m.tex; U.uPasso.value = TAM / N; }
+export function usaMapa(m, casa = false) { MAPA = m; CASA = casa; N = m.n; H = m.H; T = m.T; S = m.S; A = m.A; K = N / m.tam; OX = m.tam / 2 - m.cx; OZ = m.tam / 2 - m.cz; U.uMundo.value = m.tex; U.uPasso.value = 1 / K; U.uMapa.value.set(m.cx, m.cz, 1 / m.tam, m.tam); }
 const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 /** cada ilha montada é um lugar. monta = o que está sendo construído agora (tudo o que nasce fica marcado com ele); aqui = o lugar em uso */
 /** lugares onde não nasce capim (dentro de casas, torres, ruas): [x, z, raio] ou uma função (x, z), em cada ilha */
@@ -20,18 +20,20 @@ export const daqui = (o) => !o.lugar || o.lugar === LUGAR.aqui;
 /** o mar em volta: distância até a praia mais próxima (m) e o quanto já é mar aberto, longe de todas as ilhas (0 a 1) */
 export const MAR = { costa: 0, livre: 0, borda: 0, trava: [], perto: null };
 export let PRINCIPAL = null;
+/** o mapa da ilha principal: tamanho e centro, em metros (os mesmos números de ferramentas/ilha.py) */
+export const GRADE = [800, -140, -35];
 export async function carregaMundo() {
-  const [a, b, gs] = await Promise.all([imagem('mapa_altura.webp'), imagem('mapa_onda.webp'), dados('grutas')]); gs.forEach(novaGruta); const pa = pixels(a), pb = pixels(b), n = 1024, m = PRINCIPAL = novoMapa(n), d = new Uint16Array(n * n * 4);
-  for (let j = 0, i = 0; j < n; j++) for (let q = 0; q < n; q++, i++) {
-    const k = i * 4; m.H[i] = HA + (pa[k] * 256 + pa[k + 1]) / 65535 * (HB - HA); m.T[i] = TA + (pb[k] * 256 + pb[k + 1]) / 65535 * (TB - TA); m.S[i] = pa[k + 2] / 255;
-    m.A[i] = pb[k + 2] / 255; pontoDaTextura(m, d, i); // em terra é a sombra do chão; onde é fundo, o quanto o mar é aberto
+  const [a, b, gs] = await Promise.all([imagem('mapa_altura.webp'), imagem('mapa_onda.webp'), dados('grutas')]); gs.forEach(novaGruta); const t = a.width, e = Q.nome === 'leve' ? 2 : 1, n = t / e, pa = pixels(a), pb = pixels(b), m = PRINCIPAL = novoMapa(n, ...GRADE), d = new Uint16Array(n * n * 4), w = 1 / (e * e);
+  for (let j = 0, i = 0; j < n; j++) for (let q = 0; q < n; q++, i++) { // no gráfico leve cada ponto é a média de quatro
+    let h = 0, o = 0, s = 0, g = 0; for (let v = 0; v < e; v++) for (let u = 0; u < e; u++) { const k = ((j * e + v) * t + q * e + u) * 4; h += pa[k] * 256 + pa[k + 1]; s += pa[k + 2]; o += pb[k] * 256 + pb[k + 1]; g += pb[k + 2]; }
+    m.H[i] = HA + h * w / 65535 * (HB - HA); m.T[i] = TA + o * w / 65535 * (TB - TA); m.S[i] = s * w / 255; m.A[i] = g * w / 255; pontoDaTextura(m, d, i); // em terra é a sombra do chão; onde é fundo, o quanto o mar é aberto
   }
   m.tex = texturaDoMapa(m, d); usaMapa(m, true);
 }
-function bil(Q, x, z) { const u = Math.min(N - 1.001, Math.max(0, (x + TAM / 2) * N / TAM - .5)), v = Math.min(N - 1.001, Math.max(0, (z + TAM / 2) * N / TAM - .5)), i = u | 0, j = v | 0, f = u - i, g = v - j, k = j * N + i; return (Q[k] * (1 - f) + Q[k + 1] * f) * (1 - g) + (Q[k + N] * (1 - f) + Q[k + N + 1] * f) * g; }
+function bil(Q, x, z) { const u = Math.min(N - 1.001, Math.max(0, (x + OX) * K - .5)), v = Math.min(N - 1.001, Math.max(0, (z + OZ) * K - .5)), i = u | 0, j = v | 0, f = u - i, g = v - j, k = j * N + i; return (Q[k] * (1 - f) + Q[k + 1] * f) * (1 - g) + (Q[k + N] * (1 - f) + Q[k + N + 1] * f) * g; }
 /** consulta o mapa de qualquer ilha, mesmo que não seja a que está em uso */
 export function leitor(m) {
-  const n = m.n, b = (Q, x, z) => { const u = Math.min(n - 1.001, Math.max(0, (x + TAM / 2) * n / TAM - .5)), v = Math.min(n - 1.001, Math.max(0, (z + TAM / 2) * n / TAM - .5)), i = u | 0, j = v | 0, f = u - i, g = v - j, k = j * n + i; return (Q[k] * (1 - f) + Q[k + 1] * f) * (1 - g) + (Q[k + n] * (1 - f) + Q[k + n + 1] * f) * g; };
+  const n = m.n, q = n / m.tam, ox = m.tam / 2 - m.cx, oz = m.tam / 2 - m.cz, b = (Q, x, z) => { const u = Math.min(n - 1.001, Math.max(0, (x + ox) * q - .5)), v = Math.min(n - 1.001, Math.max(0, (z + oz) * q - .5)), i = u | 0, j = v | 0, f = u - i, g = v - j, k = j * n + i; return (Q[k] * (1 - f) + Q[k + 1] * f) * (1 - g) + (Q[k + n] * (1 - f) + Q[k + n + 1] * f) * g; };
   const c = (x, z) => b(m.H, x, z); return { chao: c, doce: (x, z) => ss(-8.9, -9.7, b(m.T, x, z)), chegada: (x, z) => b(m.T, x, z), mata: (x, z) => b(m.S, x, z), inclinacao: (x, z, e = .5) => [(c(x + e, z) - c(x - e, z)) / (2 * e), (c(x, z + e) - c(x, z - e)) / (2 * e)] };
 }
 /** água doce (lago, riacho): 1 dentro dela e na beirada, 0 no mar. No mapa ela é marcada com chegada de onda -10 */

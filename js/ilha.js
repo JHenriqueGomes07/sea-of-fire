@@ -1,7 +1,7 @@
 // Ilha: areia, fundo do mar, chão da mata e penhascos.
-import { THREE, U, V3, V4, Q, cena, conjunto, modelo, remenda, sombreia } from './nucleo.js';
+import { THREE, U, V3, V4, Q, cena, conjunto, modelo, textura, remenda, sombreia } from './nucleo.js';
 import { LUGAR } from './mundo.js';
-export const CH = { tChC: { value: null }, tChN: { value: null }, tRoC: { value: null }, tRoN: { value: null }, tPraia: { value: null }, uPraia: { value: 0 }, tPeg: { value: null }, uPegA: { value: V4(0, 0, 0, 0) }, uEspT: { value: null }, uPA: { value: V3(1, 1, 1) }, uPR: { value: V3(1, 1, 1) }, uPV: { value: V3(1, 1, 1) }, uPS: { value: V3(0, 0, 1) } };
+export const CH = { tChC: { value: null }, tChN: { value: null }, tRoC: { value: null }, tRoN: { value: null }, tPraia: { value: null }, uPraia: { value: 0 }, tPeg: { value: null }, uPegA: { value: V4(0, 0, 0, 0) }, tPiso: { value: null }, uPiso: { value: V4(-404, -124, 1 / 320, 1 / 256) }, uEspT: { value: null }, uPA: { value: V3(1, 1, 1) }, uPR: { value: V3(1, 1, 1) }, uPV: { value: V3(1, 1, 1) }, uPS: { value: V3(0, 0, 1) } };
 /** as cores de cada ilha: areia, rocha e mato (multiplicam a cor da foto) e quanto a areia e a rocha perdem de cor antes disso */
 export const PALETAS = {
   clara: { a: [1, 1, 1], r: [1, 1, 1], v: [1, 1, 1], s: [0, 0] },
@@ -36,7 +36,7 @@ void amostraCh(float l, vec2 uv, vec2 dx, vec2 dy, out vec3 c, out vec3 n){
   c=mix(ca,cb,s); n=mix(textureGrad(tChN,vec3(uv+oa,l),dx,dy).rgb,textureGrad(tChN,vec3(uv+ob,l),dx,dy).rgb,s); }
 `;
 const FRAG_TERRENO = GLSL_CHAO + /* glsl */`
-uniform sampler2D tPraia,tPeg,uEspT; uniform float uPraia; uniform vec4 uPegA;
+uniform sampler2D tPraia,tPeg,uEspT,tPiso; uniform float uPraia; uniform vec4 uPegA,uPiso;
 vec3 chC,chN; float chR,chA,chMolh;
 vec4 pegadaEm(vec2 p){ if(uPegA.z<=0.) return vec4(0.); vec2 q=(p-uPegA.xy)/uPegA.z+.5; if(any(lessThan(q,vec2(.01)))||any(greaterThan(q,vec2(.99)))) return vec4(0.); return textureLod(tPeg,q,0.); }
 void fazChao(vec3 P){
@@ -59,15 +59,23 @@ void fazChao(vec3 P){
   float prado=smoothstep(.50,.60,r1.b*.6+r2.g*.4+(alt-.5)*.12)*smoothstep(1.0,2.4,prof)*(1.-coral)*smoothstep(26.,9.,prof)*(1.-lg); c=mix(c,vec3(.050,.085,.040)*(.6+.9*r3.r),prado*.80); c=mix(c,c*vec3(.62,.66,.56),smoothstep(3.,9.,prof)*.75); c=mix(c,c*vec3(.50,.55,.46),coral*.55);
   // beira e fundo de lago: barro escuro, com um pouco de limo
   if(lg>.01){ vec3 bc=c*mix(vec3(.60,.50,.36),vec3(.46,.44,.27),r2.g); c=mix(c,bc,lg*smoothstep(1.6,.2,h+.5*(r2.r-.5))); c=mix(c,vec3(.060,.075,.030)*(.6+.8*r3.r),lg*smoothstep(.15,1.1,prof)*smoothstep(.40,.66,r2.g*.5+r1.b*.5)*.75); }
+  // a cidade: o chão entre as casas e as ruas pobres são de terra batida (ilha principal)
+  vec3 piso=vec3(0.); if(uPS.z>.5){ vec2 u=(p-uPiso.xy)*uPiso.zw; if(u.x>.002&&u.x<.998&&u.y>.002&&u.y<.998) piso=texture2D(tPiso,u).rgb;
+    if(piso.b>.02){ vec3 te=mix(vec3(.265,.188,.116),vec3(.42,.325,.21),smoothstep(.25,.75,r2.g*.5+r1.b*.5))*(.66+.60*alt)*mix(.84,1.08,r3.g); float q=smoothstep(.18,.72,piso.b+(alt-.5)*.35+(r3.r-.5)*.3); c=mix(c,te,q); g0*=mix(1.,.62,q); } }
   // mata: capim, folhas secas; a borda entra em línguas na areia
   float so=m.b*(1.-qz); chR=.96; float w=0.;
   if(so>.02){ vec3 c4,n4,c5,n5; amostraCh(4.,p*.40,dx*.40,dy*.40,c4,n4); amostraCh(5.,p*.52,dx*.52,dy*.52,c5,n5); float fo=smoothstep(.30,.72,r2.g*.45+r1.b*.35+r3.r*.2+(n5.z-n4.z)*.25); vec3 cm=mix(c4,c5,fo*.85); vec3 nm=mix(n4,n5,fo); w=smoothstep(.30,.72,so+(nm.z-alt)*.42+(r3.g-.5)*.45+(r2.g-.5)*.4);
     cm*=mix(vec3(.74,.80,.66),vec3(1.12,1.16,.92),r1.r)*uPV; c=mix(c,cm,w); g0=mix(g0,(nm.xy*2.-1.)*1.2,w); alt=mix(alt,nm.z,w); }
   // barranco: onde a ladeira e forte demais para o capim aparece a terra e a pedra (ilha principal)
   if(uPS.z>.5){ float ing=smoothstep(.80,.60,N.y+(r2.g-.5)*.16)*smoothstep(1.4,2.8,h); if(ing>.01){ float ca=texture2D(uRuido,vec2(P.x-P.z,P.y*3.)*.05).r; vec3 te=mix(vec3(.225,.165,.105),vec3(.50,.41,.28),smoothstep(.3,.7,ca*.6+r3.g*.4))*(.72+.5*alt); c=mix(c,te,ing*.92); w*=1.-ing; } }
-  float bord=so*(1.-w)*2.; c=mix(c,c*vec3(.70,.66,.58),clamp(bord*smoothstep(.45,.7,r3.r),0.,.7));
+  // calçamento de pedra e lajes grandes
+  float calc=0.; { vec3 k=piso; {
+    if(k.r>.02){ vec2 v=p*.285; vec3 c6=textureGrad(tChC,vec3(v,6.),dx*.285,dy*.285).rgb, n6=textureGrad(tChN,vec3(v,6.),dx*.285,dy*.285).rgb; float q=smoothstep(.22,.70,k.r+(n6.z-.5)*.45+(r2.r-.5)*.25); c=mix(c,c6*mix(.80,1.10,r1.r)*mix(vec3(1.),vec3(.80,.84,.72),smoothstep(.55,.75,r2.b)*.6),q); g0=mix(g0,(n6.xy*2.-1.)*1.25,q); alt=mix(alt,n6.z,q); w*=1.-q; calc=q; }
+    if(k.g>.02){ vec2 v=vec2(p.x*.94+p.y*.34,p.y*.94-p.x*.34)*.235; vec3 c7=textureGrad(tChC,vec3(v,7.),dx*.235,dy*.235).rgb, n7=textureGrad(tChN,vec3(v,7.),dx*.235,dy*.235).rgb; float q=smoothstep(.25,.65,k.g+(n7.z-.5)*.35+(r3.r-.5)*.2); c=mix(c,c7*mix(.78,1.10,r1.g)*mix(vec3(1.),vec3(.78,.80,.70),smoothstep(.5,.75,r2.r)*.55),q); g0=mix(g0,(n7.xy*2.-1.)*vec2(.94,.94)*1.1,q); alt=mix(alt,n7.z,q); w*=1.-q; calc=max(calc,q); }
+    chR=mix(chR,.80,calc); } }
+  float bord=so*(1.-w)*(1.-calc)*2.; c=mix(c,c*vec3(.70,.66,.58),clamp(bord*smoothstep(.45,.7,r3.r),0.,.7));
   // areia molhada
-  vec4 est=uPraia>.5?textureLod(tPraia,p/MUNDO_TAM+.5,0.):vec4(uMare+.26,0.,0.,0.); float nm2=est.r+.055*(r3.g-.5)+.05*(r2.g-.5); chMolh=smoothstep(nm2+.075,nm2-.03,h)*(1.-w); float enx=smoothstep(.10,.0,h-uMare-.02); 
+  vec4 est=uPraia>.5?textureLod(tPraia,noMapa(p),0.):vec4(uMare+.26,0.,0.,0.); float nm2=est.r+.055*(r3.g-.5)+.05*(r2.g-.5); chMolh=smoothstep(nm2+.075,nm2-.03,h)*(1.-w); float enx=smoothstep(.10,.0,h-uMare-.02); 
   vec3 cmo=c*mix(vec3(.60,.555,.50),vec3(.50,.455,.41),r2.g); c=mix(c,cmo,chMolh*smoothstep(1.2,-.1,prof)); chR=mix(chR,mix(.34,.15,smoothstep(.02,.16,nm2-h)),chMolh); g0*=mix(1.,.42,chMolh*smoothstep(.3,-.05,prof));
   // pegadas
   vec4 pg=pegadaEm(p); if(uPegA.z>0.){ float px=uPegA.z/uPegA.w; float a=pegadaEm(p+vec2(px,0.)).r-pegadaEm(p-vec2(px,0.)).r, b=pegadaEm(p+vec2(0.,px)).r-pegadaEm(p-vec2(0.,px)).r; vec2 gp=vec2(a,b)*1.0/(2.*px); g0+=vec2(-gp.x,gp.y)*1.35*(1.-w); c*=mix(1.,.70,clamp(-pg.r*22.,0.,1.)*(1.-w)); c*=1.+clamp(pg.r*8.,0.,.16); chMolh=max(chMolh,0.); }
@@ -114,7 +122,7 @@ void fazRocha(vec3 P, vec3 N, vec3 cv){
 `;
 export let matTerreno, matRocha, matRuina; export const colisoes = [];
 export async function carregaIlha() {
-  const [cC, cN, rC, rN, gT, gP] = await Promise.all([conjunto([0, 1, 2, 3, 4, 5].map((i) => `chao${i}_c.webp`), true), conjunto([0, 1, 2, 3, 4, 5].map((i) => `chao${i}_n.webp`), false), conjunto(['rocha0_c.webp', 'rocha1_c.webp'], true), conjunto(['rocha0_n.webp', 'rocha1_n.webp'], false), modelo('terreno'), modelo('penhascos')]);
+  const [cC, cN, rC, rN, gT, gP, ps] = await Promise.all([conjunto([0, 1, 2, 3, 4, 5, 6, 7].map((i) => `chao${i}_c.webp`), true), conjunto([0, 1, 2, 3, 4, 5, 6, 7].map((i) => `chao${i}_n.webp`), false), conjunto(['rocha0_c.webp', 'rocha1_c.webp'], true), conjunto(['rocha0_n.webp', 'rocha1_n.webp'], false), modelo('terreno'), modelo('penhascos'), textura('mapa_piso.webp')]); ps.wrapS = ps.wrapT = THREE.ClampToEdgeWrapping; CH.tPiso.value = ps;
   CH.tChC.value = cC; CH.tChN.value = cN; CH.tRoC.value = rC; CH.tRoN.value = rN;
   matTerreno = remenda(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), 'terreno', (s) => { Object.assign(s.uniforms, CH);
     s.fragmentShader = '#define SEM_MOLHADO\n' + s.fragmentShader.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + FRAG_TERRENO).replace('#include <map_fragment>', 'fazChao(vMundo); diffuseColor.rgb=chC;').replace('float roughnessFactor = roughness;', '').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=chR;').replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(chN,0.)).xyz);').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=chA; reflectedLight.indirectSpecular*=mix(chA,1.,chMolh)*mix(.25,1.,chMolh);'); });

@@ -6,7 +6,7 @@ import { MeshoptDecoder } from 'extras';
 import { T as TELA } from './pos.js';
 import { materialArranjo, MOB, OBJ } from './objetos.js';
 import { FICHAS } from './estaleiro.js';
-import { ILHAS } from './mapa.js';
+import { ILHAS, rodasDe } from './mapa.js';
 import { JOG } from './jogador.js';
 import { NAVIO } from './navio.js';
 import { MAR } from './mundo.js';
@@ -119,7 +119,7 @@ export const livre = (x, z, m = 80) => { for (const q of PERTO) if (hypot(x - q.
 /** para onde apontar a proa para ir de n até (tx, tz) sem bater em nenhuma ilha; menos = ilha que não conta (o próprio destino) */
 export function desvia(n, tx, tz, m = 80, menos = -1) {
   const dx = tx - n.x, dz = tz - n.z, d = max(1, hypot(dx, dz)), a = atan2(dx, dz); let p = null, pd = 1e9; for (const q of PERTO) { if (q.i === menos) continue; const cx = q.x - n.x, cz = q.z - n.z, c = hypot(cx, cz), R = q.raio + m; if (c - R > min(d, 1500)) continue; const t = cl((cx * dx + cz * dz) / (d * d), 0, 1), e = hypot(cx - dx * t, cz - dz * t); if (e < R && c - R < pd) { pd = c - R; p = q; } }
-  if (!p) { n.lado = 0; n.desvio = -1; return a; } const cx = p.x - n.x, cz = p.z - n.z, c = hypot(cx, cz), R = p.raio + m, b = atan2(cx, cz), s = n.desvio === p.i && n.lado ? n.lado : (sign(volta(a - b)) || 1); n.desvio = p.i; n.lado = s; if (c <= R) return b + s * (PI / 2 + cl((R - c) / 60, 0, 1) * .9); return b + s * asin(R / c) * 1.02;
+  if (!p) { n.lado = 0; n.desvio = -1; return a; } const cx = p.x - n.x, cz = p.z - n.z, c = hypot(cx, cz), R = p.raio + m, b = atan2(cx, cz), s = n.desvio === p.i * 8 + p.k && n.lado ? n.lado : (sign(volta(a - b)) || 1); n.desvio = p.i * 8 + p.k; n.lado = s; if (c <= R) return b + s * (PI / 2 + cl((R - c) / 60, 0, 1) * .9); return b + s * asin(R / c) * 1.02;
 }
 /** não bate nos outros navios: devolve quanto virar a mais */
 function espaco(n, rumo) { let a = 0; const L = FROTA.length + 1; for (let i = 0; i < L; i++) { const o = i < FROTA.length ? FROTA[i] : EU; if (o === n || (o === EU && !NAVIO.id) || o === n.alvo) continue; const dx = o.x - n.x, dz = o.z - n.z, d = hypot(dx, dz); if (d > 230) continue; const rx = sin(o.dir) * o.vel - sin(n.dir) * n.vel, rz = cos(o.dir) * o.vel - cos(n.dir) * n.vel, v2 = rx * rx + rz * rz, t = v2 > .05 ? cl(-(dx * rx + dz * rz) / v2, 0, 26) : 0, px = dx + rx * t, pz = dz + rz * t, e = hypot(px, pz), f = 34 + (n.F.casco[1] + o.F.casco[1]) * .7; if (e < f) { const b = volta(atan2(dx, dz) - rumo), k = (1 - e / f) * (1 - d / 260) * 1.5; a += (b > 0 ? -1 : 1) * k; } } return cl(a, -1.3, 1.3); }
@@ -143,12 +143,12 @@ function foraDoCasco(p) { const ox = U.uOrig.value.x, oz = U.uOrig.value.y; for 
 const _r = { x: 0, z: 0 };
 export function atualizaFrota(dt, ref, joga) {
   if (JOG.modo === 'nado') foraDoCasco(JOG.p);
-  const ox = U.uOrig.value.x, oz = U.uOrig.value.y; _r.x = ref.x + ox; _r.z = ref.z + oz; if ((tPerto -= dt) <= 0 || !PERTO.length) { tPerto = 1.5; PERTO = ILHAS.filter((q) => hypot(q.x - _r.x, q.z - _r.z) < 4600 + q.raio); } uPontoF.value = 2 * Math.tan(camera.fov * PI / 360) / max(TELA.h, 1);
+  const ox = U.uOrig.value.x, oz = U.uOrig.value.y; _r.x = ref.x + ox; _r.z = ref.z + oz; if ((tPerto -= dt) <= 0 || !PERTO.length) { tPerto = 1.5; PERTO = ILHAS.filter((q) => hypot(q.x - _r.x, q.z - _r.z) < 4600 + q.raio).flatMap(rodasDe); } uPontoF.value = 2 * Math.tan(camera.fov * PI / 360) / max(TELA.h, 1);
   if (TRAFEGO.liga && (TRAFEGO.t -= dt) <= 0) { TRAFEGO.t = sorte(4, 11); if (FROTA.length < (TRAFEGO.quer ?? VISTA.n)) nasce(_r); }
   for (let i = FROTA.length - 1; i >= 0; i--) { const n = FROTA[i]; n.t += dt; n.de = hypot(n.x - _r.x, n.z - _r.z); const j = TRAFEGO.jeito[n.est]; if (j) j(n, dt, joga); else rota(n, dt); if (n.fora) continue; if (n.de > VISTA.some && n.est === 'rota') { n.tira(); continue; } n.poe(dt); n.espuma(); }
 }
 export { rota as segueRota, espaco };
 /** no começo da viagem: o mar já tem gente */
-export function enche(ref) { const e = { x: ref.x + U.uOrig.value.x, z: ref.z + U.uOrig.value.y }; PERTO = ILHAS.filter((q) => hypot(q.x - e.x, q.z - e.z) < 4600 + q.raio); while (FROTA.length) FROTA[0].tira(); for (let k = 0; k < (TRAFEGO.quer ?? VISTA.n); k++) nasce(e, true); }
+export function enche(ref) { const e = { x: ref.x + U.uOrig.value.x, z: ref.z + U.uOrig.value.y }; PERTO = ILHAS.filter((q) => hypot(q.x - e.x, q.z - e.z) < 4600 + q.raio).flatMap(rodasDe); while (FROTA.length) FROTA[0].tira(); for (let k = 0; k < (TRAFEGO.quer ?? VISTA.n); k++) nasce(e, true); }
 export function tiraFrota() { while (FROTA.length) FROTA[0].tira(); }
 void sqrt; void exp; void abs; void _v; void HORA;
