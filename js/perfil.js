@@ -37,11 +37,14 @@ export const REP = [
   of('polvora', 'Artilheiro', 'canhao', 'Cresce a cada tiro dos canhões do navio.', (f) => (f.tiros || 0) * 4, 24),
   of('fundo', 'Mergulhador', 'tridente', 'Cresce quando você nada e mergulha entre os corais.', (f) => (f.nado || 0) / 6 + (f.fundo || 0) / 2, 24),
   of('mapa', 'Explorador', 'rosa', 'Cresce quando você anda pela terra e descobre lugares.', (f) => (f.pe || 0) / 25 + (f.lugares || []).length * 8, 30),
-  of('aco', 'Espadachim', 'sabres', 'Cresce com os golpes de sabre.', (f) => (f.golpes || 0) * 1.5, 24),
+  of('aco', 'Espadachim', 'sabres', 'Cresce com golpes de sabre, socos, aparadas e brigas ganhas.', (f) => (f.golpes || 0) * 1.5 + (f.socos || 0) + (f.aparadas || 0) * 3 + (f.brigas || 0) * 8, 24),
   of('chama', 'Guardião do fogo', 'chama', 'Cresce junto da fogueira e à noite, de lampião aceso.', (f) => (f.fogo || 0) / 6 + (f.lampiao || 0) / 8, 20),
   of('festa', 'Festeiro', 'caneca', 'Cresce quando você acena, comemora e festeja.', (f) => (f.gestos || 0) * 5, 24),
   of('tesouro', 'Caçador de tesouros', 'moeda', 'Cresce com cada moeda de ouro que você ganha.', (f) => (f.tesouro || 0) / 10, 24),
 ];
+/** o nível de batalha: sobe com golpes que pegam, aparadas e brigas vencidas; cada nível tem um título */
+export const TITULO = ['Grumete', 'Marujo', 'Brigão de cais', 'Corsário', 'Espadachim', 'Flibusteiro', 'Duelista', 'Mestre de armas', 'Terror dos mares', 'Lenda da Brasa'], XP = [0, 45, 120, 230, 380, 580, 840, 1180, 1600, 2150];
+export const nivelBatalha = (p) => { const x = p && p.briga && p.briga.xp || 0; let n = 1; while (n < 10 && x >= XP[n]) n++; return { n, k: n > 9 ? 1 : (x - XP[n - 1]) / (XP[n] - XP[n - 1]), titulo: TITULO[n - 1] }; };
 export const NIVEL_MAX = 50, falta = (n, p) => p * pow(n - 1, 1.45);
 export function nivelRep(r, f) { const p = r.conta(f), n = min(NIVEL_MAX, floor(pow(max(p, 0) / r.passo, 1 / 1.45) + 1e-6) + 1), a = falta(n, r.passo), b = falta(n + 1, r.passo); return { n, k: n >= NIVEL_MAX ? 1 : min(1, max(0, (p - a) / (b - a))) }; }
 export const TITULOS = [[1, 'Grumete da Brasa'], [3, 'Marujo da Brasa'], [6, 'Gajeiro'], [10, 'Contramestre'], [15, 'Mestre das velas'], [21, 'Capitão da Brasa'], [30, 'Comodoro do Fogo'], [40, 'Almirante do Mar de Fogo']];

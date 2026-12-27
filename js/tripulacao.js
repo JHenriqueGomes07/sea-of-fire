@@ -1,6 +1,6 @@
 // A tripulação do navio: cada marinheiro tem os seus serviços, anda pelo convés, pelas escadas e pelas salas, e espera a ordem do capitão.
 // O chão por onde dá para andar foi medido antes (ferramentas/conves.sh -> modelos/conves.json); tudo aqui está nas medidas do navio (z para a proa, x para bombordo).
-import { V3, THREE, U, dados } from './nucleo.js';
+import { V3, THREE, U, dados, cru } from './nucleo.js';
 import { NAVIO, PORTO, atraca, podeAtracar, encosta, lugarDoBerco } from './navio.js';
 import { MAR, CASA } from './mundo.js';
 import { ILHAS, ancora } from './mapa.js';
@@ -20,7 +20,7 @@ let J = null; const GR = {}; const C = .3;
 const APERTOS = { chalupa: [[[.9, 3.74, 4.5], [.6, 3.76, 4.8]]] };
 export async function carregaConves() { J = await dados('conves'); }
 function grafo(id) {
-  if (GR[id]) return GR[id]; const s = atob(J[id]), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const b = new Int16Array(u.buffer), F = NAVIO.f, fim = F.casco[1] - 1.2, L = []; for (let i = 0; i < b.length; i += 3) if (b[i + 1] * C < fim) L.push([b[i], b[i + 1], b[i + 2] / 100]);
+  if (GR[id]) return GR[id]; const u = cru(J[id]); const b = new Int16Array(u.buffer), F = NAVIO.f, fim = F.casco[1] - 1.2, L = []; for (let i = 0; i < b.length; i += 3) if (b[i + 1] * C < fim) L.push([b[i], b[i + 1], b[i + 2] / 100]);
   const n = L.length, M = new Map(), k = (a, c) => a * 1000 + c; L.forEach((q, i) => { const e = M.get(k(q[0], q[1])); if (e) e.push(i); else M.set(k(q[0], q[1]), [i]); }); const viz = new Int32Array(n * 8).fill(-1), livre = new Uint8Array(n), em = (a, c, y, d = .37) => { const e = M.get(k(a, c)); if (e) for (const i of e) if (abs(L[i][2] - y) <= d) return i; return -1; }; const D = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
   for (let i = 0; i < n; i++) { const [a, c, y] = L[i]; D.forEach(([p, q], j) => { let v = em(a + p, c + q, y, j < 4 ? .37 : .5); if (j > 3 && v >= 0 && (em(a + p, c, y) < 0 || em(a, c + q, y) < 0)) v = -1; viz[i * 8 + j] = v; if (v >= 0) livre[i]++; }); }
   const G = GR[id] = { L, n, viz, livre, em, elos: new Map(), P: (i) => V3(L[i][0] * C, L[i][2], L[i][1] * C) };

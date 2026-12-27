@@ -20,6 +20,7 @@ import { deslocaSereia } from './sereia.js';
 import { deslocaParticulas } from './particulas.js';
 import { deslocaExplosoes } from './explode.js';
 import { deslocaAgua } from './agua.js';
+import { deslocaRed } from './clima.js';
 import { HORA } from './ceu.js';
 import { carregaLonge, criaLonge, fotografaArvores, criaFiguras, tiraFiguras, situa } from './longe.js';
 import { montaLugar, largaLugar, arquivosDo, arvoresDe, RITMO, trabalha } from './ilhas.js';
@@ -46,7 +47,7 @@ export function troca(l) {
   const a = LUGAR.aqui, q = l.q, dx = a.q.x - q.x, dz = a.q.z - q.z; if (a === l) return;
   a.g.visible = false; a.perto = false; a.some = 0; a.q.u.uSome.value = 0; if (a.q.uFig) { a.q.uFig.uFig.value.set(0, 1); a.q.uFig.uSome.value = 0; }
   U.uOrig.value.set(q.x, q.z); LUGAR.aqui = l; usaMapa(l.mapa, l.casa); usaPaleta(q.c, q.v, l.casa ? 1 : 0); usaVulcao(l); usaSolidos(l.solidos, l.troncos); usaPlantas(l.plantas, l.capim); usaFundo(l); l.perto = false; l.some = 0; l.mostra = l.casa ? 1e9 : 0; l.g.visible = false;
-  deslocaNavio(dx, dz); deslocaJogador(dx, dz); deslocaAcoes(dx, dz); deslocaFeras(dx, dz); deslocaFauna(dx, dz); deslocaKraken(dx, dz); deslocaSereia(dx, dz); deslocaParticulas(dx, dz); deslocaExplosoes(dx, dz); deslocaAgua(dx, dz); usaBichos(l, dx, dz); SOL.centro = l.casa ? LESTE : [0, 0, 0]; SOL.forca = 4; for (const p of ILHAS) situa(p, q.x, q.z);
+  deslocaNavio(dx, dz); deslocaJogador(dx, dz); deslocaAcoes(dx, dz); deslocaFeras(dx, dz); deslocaFauna(dx, dz); deslocaKraken(dx, dz); deslocaSereia(dx, dz); deslocaParticulas(dx, dz); deslocaExplosoes(dx, dz); deslocaAgua(dx, dz); deslocaRed(dx, dz); usaBichos(l, dx, dz); SOL.centro = l.casa ? LESTE : [0, 0, 0]; SOL.forca = 4; for (const p of ILHAS) situa(p, q.x, q.z);
 }
 /** mostra a ilha em uso inteira de uma vez (depois de uma tela de carregamento) */
 export function mostraJa() { const l = LUGAR.aqui, q = l.q; l.perto = true; l.some = 1; l.g.visible = true; for (const o of l.pedacos) o.visible = true; l.mostra = 1e9; q.u.uSome.value = 1; q.lo.visible = false; }

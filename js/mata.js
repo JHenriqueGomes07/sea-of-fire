@@ -123,7 +123,7 @@ export function planta() {
     ['vento', 90, 57, 1.0, 3, 1.4, 60, VRY], ['vento', 104, 42, .85, 3, 1.4, 60, VRY + .15], ['vento', 112, 30, .95, 3, 1.4, 60, VRY - .12], ['vento', -88, 74, 1.0, 3, 1.1, 60, VRY], ['vento', -6, -121, .8, 3, 1.4, 60, VRY], ['seca', -92, 84, 1.0, 3, 1.0], ['seca', 82, 62, .9, 3], ['seca', -46, -146, .8, 3, 1.4, 120]]) planta1(n, x, z, e, f, a, b, ry);
   const poeCoq = (x, z, q, dir, esc) => { const t = topo(x, z); if (t.y < 1.05 || t.n < .7) return; const e = coq[q]; e.poe(x, t.y - .12, z, esc, dir, (r() - .5) * .10, (r() - .5) * .10); pos.push([x, z]); poeTronco(x, z, .24 * esc, 9); };
   // árvores das praças e dos quintais da cidade
-  if (RUA) for (const [n, x, z, e] of RUA.arvores) { if (n === 'coq') { poeCoq(x, z, r2() * 4 | 0, r2() * 6.28, e); continue; } const y = topo(x, z).y; nova[n].poe(x, y - .1, z, e, r2() * 6.28, 0, 0); pos.push([x, z]); poeTronco(x, z, TRONCO[n] * e, y + 5); }
+  if (RUA) for (const [n, x, z, e, d] of RUA.arvores) { if (n === 'coq') { const q = r2() * 4 | 0, g = r2() * 6.28; poeCoq(x, z, q, d ?? g, e); continue; } const y = topo(x, z).y; nova[n].poe(x, y - .1, z, e, r2() * 6.28, 0, 0); pos.push([x, z]); poeTronco(x, z, TRONCO[n] * e, y + 5); }
   // coqueiros em volta do acampamento, escolhidos à mão para emoldurar a praia
   for (const [x, z, q, d] of [[-40.5, -9, 0, -.6], [-38.2, -12.8, 1, .3], [-21.8, -10.6, 2, -1.0], [-19.4, -7.2, 0, -.9], [-45.5, -1.8, 2, -1.3], [-28, -14.5, 1, .8], [10.8, -8.5, 2, -1.25], [13.6, -11.6, 0, -.7], [32, -9.4, 2, -1.8], [35.2, -13, 1, -2.2]]) poeCoq(x, z, q, d, .92 + r() * .2);
   // coqueiros na beira da areia, inclinados para o mar

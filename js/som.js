@@ -6,7 +6,7 @@ import { QUEDA, RIACHO, quedaDaqui } from './cachoeira.js';
 import { VILA } from './vila.js';
 import { HORA } from './ceu.js';
 import { PRAIA, ruidoEm, alturaMar, MARE } from './agua.js';
-import { JOG } from './jogador.js';
+import { JOG, CAM } from './jogador.js';
 import { NAVIO } from './navio.js';
 import { SALAS } from './salas.js';
 import { GAIV } from './bichos.js';
@@ -17,6 +17,8 @@ import { UI } from './interface.js';
 import { OPC } from './opcoes.js';
 import { OBRA } from './obras.js';
 import { LAVA } from './vulcao.js';
+import { TEMPO, RED } from './clima.js';
+import { CHUVA } from './chuva.js';
 
 const { min, max, abs, hypot, sin, cos, exp, floor, random, PI } = Math, cl = (x, a, b) => min(b, max(a, x)), ss = (a, b, x) => { x = cl((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, mx = (a, b, t) => a + (b - a) * t;
 const AC = window.AudioContext || window.webkitAudioContext, OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext, LEVE = Q.nome === 'leve', POUCO = MAGRO > 0;
@@ -24,7 +26,8 @@ export const SOM = { ctx: null, on: false, prova: null, vozes: 0, lacos: {}, fol
 let ctx = null, IND = null, quer = false; const BUF = {}, VEIO = {};
 
 // ---------------------------------------------------------------- carregar
-const NOMES = ['menu', 'mar', 'vento', 'assobio', 'folhas', 'fogo', 'noite', 'casco', 'caverna', 'cachoeira', 'riacho', 'proa', 'vela', 'fundo', 'passos', 'agua', 'ondas', 'navio', 'acoes', 'bichos', 'feras', 'taverna', 'sanfona', 'sereia', 'ossos', 'fauna', 'aves', 'criacao', 'gente', 'vozes'];
+/** folhas com muitos minutos de voz: ficam sempre fechadas */ const LONGA = /^(cidade|musicos|tormenta|gente\d)$/;
+const NOMES = ['menu', 'mar', 'vento', 'assobio', 'folhas', 'fogo', 'noite', 'casco', 'caverna', 'cachoeira', 'riacho', 'proa', 'vela', 'fundo', 'passos', 'agua', 'ondas', 'navio', 'acoes', 'bichos', 'feras', 'taverna', 'sanfona', 'sereia', 'ossos', 'fauna', 'aves', 'criacao', 'gente', 'vozes', 'luta', 'chuva', 'garoa', 'telhado', 'vendaval', 'voragem', 'tufao', 'tormenta'];
 const pegaIndice = () => (VEIO.indice = VEIO.indice || arquivoSom('indice.json').then((r) => r.json()).then((j) => { IND = j; if (quer) ligaSom(); }));
 let dec = null; const abreMp3 = (a) => new Promise((ok, no) => { const p = dec.decodeAudioData(a, ok, no); if (p && p.catch) p.catch(no); });
 // Com pouca memória (videogame, TV, celular simples), a folha fica fechada, do jeito que veio, e só o pedacinho que vai tocar é aberto na hora (leva poucos milésimos de segundo).
@@ -54,10 +57,12 @@ const ESPERA = new Map(); function pede(n, grupo, o) {
 }
 /** solta os sons contínuos que ninguém ouve há meio minuto */
 let tPoda = 0; function poda(dt) { if ((tPoda += dt) < 5) return; tPoda = 0; for (const n in SOM.lacos) { const l = SOM.lacos[n]; if (!BUF[n] || l.src || l.quer > .002 || n === 'mar' || n === 'vento') { l.frio = 0; continue; } if ((l.frio = (l.frio || 0) + 5) > 30) { l.frio = 0; soltaSom(n); } } }
+/** este som existe no jogo? */ export const temSom = (n) => !!(IND && (IND.folhas[n] || IND.lacos[n]));
 /** a folha tem este grupo de sons? */ export const naFolha = (n, g) => !!(IND && IND.folhas[n] && IND.folhas[n][g]);
+/** quantos segundos dura o som i do grupo g */ export const duracao = (n, g, i = 0) => (naFolha(n, g) && IND.folhas[n][g][i] ? IND.folhas[n][g][i][1] : 0);
 const abre = (n) => (VEIO[n] = VEIO[n] || (async () => {
   try {
-    const a = await (await arquivoSom(n + '.mp3')).arrayBuffer(); if (POUCO && IND.folhas[n]) { await fecha(n, a); return; } const b = await abreMp3(a); BUF[n] = b;
+    const a = await (await arquivoSom(n + '.mp3')).arrayBuffer(); if ((POUCO || LONGA.test(n)) && IND.folhas[n]) { await fecha(n, a); return; } const b = await abreMp3(a); BUF[n] = b;
     if (IND.folhas[n]) { // um estalo no começo do arquivo mostra quanto este navegador atrasa o MP3
       const d = b.getChannelData(0), f = b.sampleRate; let i0 = 0, m = 0; for (let i = 0; i < f * .19; i++) if (abs(d[i]) > m) { m = abs(d[i]); i0 = i; } const at = m > .1 ? i0 / f - .05 : 0, g = {};
       for (const [k, L] of Object.entries(IND.folhas[n])) g[k] = L.map(([ini, dur]) => ({ ini: ini + at, dur, pico: n === 'ondas' ? pico(d, f, ini + at, dur) : 0 })); SOM.folhas[n] = { buf: b, g };
@@ -87,9 +92,9 @@ function monta() {
   // eco da caverna: pedra molhada, uns dois segundos
   const conv = ctx.createConvolver(), f = ctx.sampleRate, n = floor(f * 2.1), ir = ctx.createBuffer(2, n, f); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let l = 0; for (let i = 0; i < n; i++) { const s = i / f, k = .08 + .72 * exp(-s * 2.6); l += ((random() * 2 - 1) - l) * k; d[i] = l * exp(-s * 2.9) * (s < .012 ? s / .012 : 1); } for (const [q, g] of [[.021, .7], [.037, .5], [.052, .42], [.079, .3]]) d[floor(f * (q + c * .004))] += g * (c ? .8 : 1); }
   conv.buffer = ir; eco = ctx.createGain(); eco.gain.value = 0; eco.connect(conv); const re = ctx.createGain(); re.gain.value = .55; conv.connect(re); re.connect(abafa);
-  for (const [k, [largo, onde]] of Object.entries({ mar: [1], vento: [1], folhas: [1], noite: [1], assobio: [1], caverna: [1], cachoeira: [1], riacho: [1], fogo: [0], casco: [0], proa: [0], vela: [0], fundo: [1, 1], taverna: [1], sanfona: [0], lava: [1], duelo: [0] })) SOM.lacos[k] = new Laco(k, largo, onde ? baixo : seco);
+  for (const [k, [largo, onde]] of Object.entries({ mar: [1], vento: [1], folhas: [1], noite: [1], assobio: [1], caverna: [1], cachoeira: [1], riacho: [1], fogo: [0], casco: [0], proa: [0], vela: [0], fundo: [1, 1], taverna: [1], sanfona: [0], lava: [1], duelo: [0], povo: [1], chuva: [1], garoa: [1], telhado: [1], vendaval: [1], voragem: [0], tufao: [0] })) SOM.lacos[k] = new Laco(k, largo, onde ? baixo : seco);
 }
-const alvo = (p, v, k = .1) => p.setTargetAtTime(v, ctx.currentTime, k);
+const alvo = (p, v, k = .1) => { if (Number.isFinite(v)) p.setTargetAtTime(v, ctx.currentTime, k); };
 /** som contínuo que emenda sem falha. 'largo' toca dois pedaços diferentes, um em cada ouvido */
 class Laco {
   constructor(nome, largo, vai) { this.nome = nome; this.largo = largo; this.v = 0; this.quer = 0; this.pan = 0; this.lp = 20000; this.taxa = 1; this.g = ctx.createGain(); this.g.gain.value = 0; this.f = ctx.createBiquadFilter(); this.f.type = 'lowpass'; this.f.Q.value = .3; this.f.frequency.value = 20000; this.p = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(); this.f.connect(this.p); this.p.connect(this.g); this.g.connect(vai); this.src = null; this.quieto = 0; }
@@ -103,14 +108,15 @@ const O = { p: V3(), d: V3(1, 0, 0), f: V3(0, 0, -1) }, _q = { g: 0, pan: 0, lp:
 /** o canto da sereia: de onde vem e com que força (js/sereia.js) */ export const CANTO = { p: V3(), v: 0, t: 1 };
 /** força, lado e brilho de um som na posição p. ref = distância em que ele cai à metade */
 function ouve(p, ref = 4) { const x = p.x - O.p.x, y = p.y - O.p.y, z = p.z - O.p.z, d = hypot(x, y, z), lado = x * O.d.x + y * O.d.y + z * O.d.z, fr = x * O.f.x + y * O.f.y + z * O.f.z, tras = cl(-fr / (d + 1), 0, 1); _q.d = d; _q.pan = cl(lado / (d + 1.6), -1, 1) * .88; _q.g = (1 - .22 * tras) / (1 + (d / ref) ** 1.4); _q.lp = max(420, 19000 * exp(-d / 105) * (1 - .42 * tras)); return _q; }
+/** o mesmo, para quem está fora daqui: { d, pan, g, lp } */ export const escuta = (p, ref) => ({ ...ouve(p, ref) });
 const ult = {}, SEG = [];
 /** toca um som curto. o: { p: lugar, ref, v: força, t: altura, var, atraso, lp, longe: atrasa como som de verdade, segue: função que devolve o lugar } */
 export function toca(folha, grupo, o = {}) {
-  if (!SOM.on) return null; const F = SOM.folhas[folha], L = F && F.g[grupo]; if (!L || !L.length) { if (POUCO && !F) pede(folha, grupo, o); return null; } let v = o.v ?? 1, pan = o.pan ?? 0, lp = o.lp ?? 0, at = o.atraso || 0; const p = o.segue ? o.segue() : o.p;
+  if (!SOM.on) return null; const F = SOM.folhas[folha], L = F && F.g[grupo]; if (!L || !L.length) { if ((POUCO || LONGA.test(folha)) && !F) pede(folha, grupo, o); return null; } let v = o.v ?? 1, pan = o.pan ?? 0, lp = o.lp ?? 0, at = o.atraso || 0; const p = o.segue ? o.segue() : o.p;
   if (p) { const q = ouve(p, o.ref); v *= q.g; pan = q.pan; lp = lp ? min(lp, q.lp) : q.lp; if (o.longe) at += q.d / 343; } if (v < .004 || SOM.vozes > (LEVE ? 26 : 44)) return null;
-  const ch = folha + grupo; let i = o.i ?? floor(random() * L.length); if (L.length > 1 && o.i === undefined && i === ult[ch]) i = (i + 1 + floor(random() * (L.length - 1))) % L.length; ult[ch] = i; const q = L[i], s = ctx.createBufferSource(), g = ctx.createGain(); if (F.buf) s.buffer = F.buf; const taxa = (o.t ?? 1) * (1 + (random() - .5) * 2 * (o.var ?? .05)); s.playbackRate.value = taxa; g.gain.value = v; let n = s, fi = null, pn = null;
+  const ch = folha + grupo; let i = o.i ?? floor(random() * L.length); if (L.length > 1 && o.i === undefined && i === ult[ch]) i = (i + 1 + floor(random() * (L.length - 1))) % L.length; ult[ch] = i; const q = L[i]; if (!q) return null; const s = ctx.createBufferSource(), g = ctx.createGain(); if (F.buf) s.buffer = F.buf; const taxa = (o.t ?? 1) * (1 + (random() - .5) * 2 * (o.var ?? .05)); s.playbackRate.value = taxa; g.gain.value = v; let n = s, fi = null, pn = null;
   if (lp && lp < 15000) { fi = ctx.createBiquadFilter(); fi.type = 'lowpass'; fi.frequency.value = lp; fi.Q.value = .3; n.connect(fi); n = fi; } n.connect(g); n = g; if (ctx.createStereoPanner && (abs(pan) > .01 || o.segue)) { pn = ctx.createStereoPanner(); pn.pan.value = pan; n.connect(pn); n = pn; } n.connect(o.submerso ? baixo : seco);
-  SOM.vozes++; SOM.conta[ch] = (SOM.conta[ch] || 0) + 1; const voz = { g, pn, v: o.v ?? 1, o, fim: ctx.currentTime + at + q.dur / taxa }; if (o.segue) SEG.push(voz); const cala = s.onended = () => { SOM.vozes--; g.disconnect(); s.disconnect(); fi && fi.disconnect(); pn && pn.disconnect(); }, t0 = ctx.currentTime + at; if (F.buf) s.start(t0, max(0, q.ini - .001), q.dur + .02); else { const c = corta(F, q), vai = () => { s.buffer = c.b; s.start(max(t0, ctx.currentTime), max(0, c.de - .001), q.dur + .02); }; if (c.b) vai(); else c.p.then((r) => { if (r && ctx.currentTime < t0 + 1.5) vai(); else cala(); }); } return voz;
+  SOM.vozes++; SOM.conta[ch] = (SOM.conta[ch] || 0) + 1; const voz = { g, pn, v: o.v ?? 1, o, fim: ctx.currentTime + at + q.dur / taxa }; if (o.segue) SEG.push(voz); const cala = s.onended = () => { SOM.vozes--; g.disconnect(); s.disconnect(); fi && fi.disconnect(); pn && pn.disconnect(); }, t0 = ctx.currentTime + at; if (F.buf) s.start(t0, max(0, q.ini - .001), q.dur + .02); else { const c = corta(F, q), vai = () => { s.buffer = c.b; const t1 = max(t0, ctx.currentTime); s.start(t1, max(0, c.de - .001), q.dur + .02); voz.ini = t1; voz.fim = t1 + q.dur / taxa; }; if (c.b) vai(); else c.p.then((r) => { if (r && ctx.currentTime < t0 + 1.5) vai(); else cala(); }); } return voz;
 }
 
 // ---------------------------------------------------------------- o que há em volta: praia, mata, navio, caverna
@@ -146,11 +152,16 @@ const F0 = { meia: 4.3, casco: [-16.4, 13.6], roda: [0, 6.58, -9.52], sino: [0, 
 function ambiente(dt) {
   const L = SOM.lacos, t = U.uT.value, N = NAVIO, w = U.uVento.value; if ((tC -= dt) < 0) { tC = .22; costa(); }
   // rajada: a mesma que balança os coqueiros
-  const rj = ss(.28, .78, ruidoEm(O.p.x * .0045 - w.x * t * .030, O.p.z * .0045 - w.y * t * .030, 0)); W.raj += (rj - W.raj) * min(1, dt * 2.5); W.noite = ss(1.15, 1.85, HORA.v); W.alt = cl((O.p.y - 3.5) / 15, 0, 1); W.bordo += ((JOG.aBordo ? 1 : 0) - W.bordo) * min(1, dt * 2.5); W.caverna += (max(naCaverna(O.p), (ECO[OBRA.onde] || 0) * OBRA.dentro) - W.caverna) * min(1, dt * 3);
+  const rj = ss(.28, .78, ruidoEm(O.p.x * .0045 - w.x * t * .030, O.p.z * .0045 - w.y * t * .030, 0)); const te = TEMPO, sv = te.vento; W.raj += (min(1.3, rj * (1 + .35 * sv) + .34 * sv) - W.raj) * min(1, dt * 2.5); W.noite = ss(1.15, 1.85, HORA.v); W.alt = cl((O.p.y - 3.5) / 15, 0, 1); W.bordo += ((JOG.aBordo ? 1 : 0) - W.bordo) * min(1, dt * 2.5); W.caverna += (max(naCaverna(O.p), (ECO[OBRA.onde] || 0) * OBRA.dentro) - W.caverna) * min(1, dt * 3);
   W.sala += ((JOG.aBordo ? FECHA[SALAS.onde] || 0 : OBRA.dentro * .55) - W.sala) * min(1, dt * 2.6); const sl = W.sala, cv = W.caverna, ar = (1 - .86 * cv) * (1 - .80 * sl), longe = W.perto > 900 ? (W.noMar ? 0 : .12) : 0, praia = W.perto < 900 ? exp(-max(0, W.perto - 3) / 38) : longe, sub = U.uSubm.value;
-  L.mar.quer = (W.noMar ? .10 + .16 * praia : .055 + .20 * praia) * (1 - .30 * W.alt) * (1 - .72 * cv) * (1 - .55 * sl); L.mar.pan = W.noMar && W.perto > 60 ? 0 : W.panMar * .8; L.mar.lp = (W.noMar ? 9000 : 2600 + 13000 * praia) * (1 - .88 * sl);
+  L.mar.quer = (W.noMar ? .10 + .16 * praia : .055 + .20 * praia) * (1 - .30 * W.alt) * (1 - .72 * cv) * (1 - .55 * sl); L.mar.pan = W.noMar && W.perto > 60 ? 0 : W.panMar * .8; L.mar.quer *= 1 + (W.noMar ? 1.15 : .55) * te.mar; L.mar.taxa = 1 - .10 * te.mar; L.mar.lp = (W.noMar ? 9000 : 2600 + 13000 * praia) * (1 - .88 * sl);
   L.vento.quer = (.025 + .11 * W.raj ** 1.5 + .16 * W.alt * (.4 + W.raj) + .05 * W.noMar + .05 * W.bordo) * ar; L.vento.lp = 2200 + 8000 * W.raj; L.assobio.quer = (W.bordo * (.02 + .13 * W.raj ** 2) + W.alt ** 2 * .20 * (.15 + W.raj)) * ar; L.assobio.taxa = .92 + .16 * W.raj;
-  L.folhas.quer = cl(W.verde * 1.25 + W.verde2 * .35, 0, 1) * (.025 + .27 * W.raj ** 1.6 * (.72 + .56 * ruidoEm(t * .021, .37, 1))) * ar; L.folhas.pan = W.panVerde; L.folhas.lp = 7000 + 9000 * W.raj; L.noite.quer = W.noite * cl(.12 + W.verde * .9 + W.verde2 * .6, 0, 1) * .42 * (W.noMar ? exp(-W.perto / 30) : 1) * (1 - .8 * cv); L.noite.pan = W.panVerde * .7;
+  L.folhas.quer = cl(W.verde * 1.25 + W.verde2 * .35, 0, 1) * (.025 + .27 * W.raj ** 1.6 * (.72 + .56 * ruidoEm(t * .021, .37, 1))) * ar; L.folhas.pan = W.panVerde; L.folhas.lp = 7000 + 9000 * W.raj; L.noite.quer = (1 - min(1, te.chuva * 1.6)) * W.noite * cl(.12 + W.verde * .9 + W.verde2 * .6, 0, 1) * .42 * (W.noMar ? exp(-W.perto / 30) : 1) * (1 - .8 * cv); L.noite.pan = W.panVerde * .7;
+  { // chuva no chão, chuva no telhado (ou no convés, para quem está embaixo) e o vento da tempestade
+    const c = te.chuva, fo = CHUVA.fora * (1 - sl) * (1 - cv), perto = SALAS.fechado || sl > .2 || CHUVA.fora < .5 ? 1 : 0, den = (1 - fo) * (1 - .93 * cv), forte = ss(.18, .85, c);
+    L.garoa.quer = ss(.01, .20, c) * (1 - .75 * forte) * .34 * (.25 + .75 * fo) * (1 - .8 * sl) * (1 - .9 * cv); L.garoa.lp = 3200 + 15000 * fo; L.chuva.quer = forte * (.16 + .34 * c) * (.22 + .78 * fo) * (1 - .72 * sl) * (1 - .90 * cv); L.chuva.lp = 1500 + 17000 * fo; L.telhado.quer = perto * ss(.05, .7, c) * den * (.30 + .16 * c);
+    const ab = (1 - .62 * sl) * (1 - .86 * cv); L.vendaval.quer = ss(.32, 1, sv) * (.12 + .30 * W.raj + .10 * W.bordo + .08 * W.noMar) * ab * (.38 + .62 * CHUVA.fora); L.vendaval.lp = (2600 + 11000 * min(1, W.raj)) * (1 - .82 * sl) * (.35 + .65 * fo); L.vendaval.taxa = .92 + .13 * W.raj;
+    let v1 = 0, v2 = 0; if (RED.k > .01) { _p.set(RED.x, U.uMare.value + (RED.tipo === 2 ? 12 : -4), RED.z); const q = ouve(_p, RED.tipo === 2 ? 120 : 62), g = min(1.15, q.g * RED.k * 1.25); if (RED.tipo === 1) v1 = g; else v2 = g; const l = RED.tipo === 1 ? L.voragem : L.tufao; l.pan = q.pan * .8 * ss(4, 60, q.d); l.lp = max(520, 15000 * exp(-q.d / 260)) * (1 - .8 * sl); l.taxa = RED.tipo === 1 ? 1.12 - .22 * ss(10, 110, q.d) : 1.08 - .14 * ss(20, 300, q.d); } L.voragem.quer = v1 * .95 * (1 - .45 * sl); L.tufao.quer = v2 * 1.0 * (1 - .45 * sl); }
   { let q = null, g = 0; for (const f of fogos) { if (!daqui(f)) continue; const a = ouve(f.p, 3.4); if (a.g > g) { g = a.g; q = { ...a }; } } L.fogo.quer = q && q.d < 60 ? q.g * .92 : 0; if (q) { L.fogo.pan = q.pan; L.fogo.lp = q.lp; } }
   const F = FI(), [zp, zq] = F.casco; L.caverna.quer = !CASA ? 0 : cv * .42 + .13 * ss(16, 4, hypot(O.p.x - CV0[0], O.p.z - CV0[1])) * (O.p.y < 9 ? 1 : 0) * (1 - cv);
   if (L.sereia) { const a = ouve(CANTO.p, 17); L.sereia.quer = CANTO.v > .01 ? CANTO.v * a.g * .95 : 0; L.sereia.pan = a.pan; L.sereia.taxa = CANTO.t; L.sereia.lp = Math.max(1100, a.lp) * (CANTO.t < .9 ? .45 : 1); }
@@ -171,11 +182,11 @@ function ambiente(dt) {
 }
 const _m4 = NAVIO.g.matrixWorld.clone();
 function acasos(dt) { // sons que acontecem de vez em quando
-  const N = NAVIO, dia = 1 - W.noite, cv = W.caverna, fora = 1 - cv, F = FI(), comp = (F.casco[1] - F.casco[0]) / 30, meio = (F.casco[1] + F.casco[0]) / 2, larg = F.meia / 4.3, mastro = () => umDe(F.mastros)[2];
+  const N = NAVIO, seca = 1 - min(1, TEMPO.chuva * 1.7), dia = (1 - W.noite) * (.10 + .90 * seca), cv = W.caverna, fora = 1 - cv, F = FI(), comp = (F.casco[1] - F.casco[0]) / 30, meio = (F.casco[1] + F.casco[0]) / 2, larg = F.meia / 4.3, mastro = () => umDe(F.mastros)[2];
   if ((tGaiv -= dt) < 0) { tGaiv = (3 + random() * 9.5) / (.12 + .88 * dia); const L = GAIV.L.filter((b) => !b.some && b.est !== 'dentro' && b.p.distanceTo(O.p) < 130); if (L.length && fora > .5) { const b = L[floor(random() * L.length)]; grita(b, .75); } }
   if ((tPass -= dt) < 0) { tPass = (3 + random() * 8) / (.15 + dia); if (dia > .3 && fora > .5) for (let k = 0; k < 6; k++) { const a = random() * 2 * PI, r = 9 + random() * 28, x = O.p.x + cos(a) * r, z = O.p.z + sin(a) * r; if (mata(x, z) > .35 && chao(x, z) > 1.5) { const y = chao(x, z) + 4 + random() * 4, i = floor(random() * 12), n = random() < .35 ? 2 : 1; for (let j = 0; j < n; j++) toca('bichos', 'passaro', { p: { x, y, z }, ref: 11, v: .75, i, atraso: j * (1.1 + random() * .7), var: .04 }); break; } } }
   // madeira do navio: range mais quando balança ou navega
-  const mexe = cl(abs(N.vb || 0) * 9 + abs(N.va || 0) * 9 + abs(N.vel) * .10 + abs(N.giro) * 2, 0, 1); if ((tRange -= dt) < 0) { tRange = (2.6 + random() * 6.5) / (.75 + mexe) / (1 + .9 * W.sala); if (W.dNavio < 45) { const p = noNavio((random() - .5) * 6 * larg, 1.5 + random() * 5 * larg, meio + (random() - .5) * 24 * comp).clone(); toca('navio', 'range', { segue: () => p, ref: 7.5, t: 1 + (1 - larg) * .35, v: (.42 + .5 * random()) * (.7 + .5 * mexe) * (1 + .35 * W.sala), var: .12 }); } }
+  const mexe = cl(abs(N.vb || 0) * 9 + abs(N.va || 0) * 9 + abs(N.vel) * .10 + abs(N.giro) * 2 + .5 * TEMPO.mar, 0, 1.4); if ((tRange -= dt) < 0) { tRange = (2.6 + random() * 6.5) / (.75 + mexe) / (1 + .9 * W.sala); if (W.dNavio < 45) { const p = noNavio((random() - .5) * 6 * larg, 1.5 + random() * 5 * larg, meio + (random() - .5) * 24 * comp).clone(); toca('navio', 'range', { segue: () => p, ref: 7.5, t: 1 + (1 - larg) * .35, v: (.42 + .5 * random()) * (.7 + .5 * mexe) * (1 + .35 * W.sala), var: .12 }); } }
   if ((tCorda -= dt) < 0) { tCorda = 4 + random() * 9; if (W.dNavio < 26) { const p = noNavio((random() < .5 ? -4 : 4) * larg, 4 + random() * 6, (random() - .5) * 16 * comp).clone(); toca('navio', 'corda', { p, ref: 6, v: .55 + .4 * random(), var: .12 }); } }
   if ((tCabo -= dt) < 0) { tCabo = (2.5 + random() * 8) / (.4 + W.raj); if (W.dNavio < 34) { const p = noNavio((random() - .5) * 2, F.bandeira[1] * (.28 + random() * .28), mastro()).clone(), n = 1 + floor(random() * 3); for (let k = 0; k < n; k++) toca('navio', 'cabo', { p, ref: 9, v: .5 + .3 * random(), atraso: k * (.35 + random() * .3), var: .1 }); } }
   if ((tPano -= dt) < 0) { tPano = (3 + random() * 9) / (.3 + W.raj); if (W.dNavio < 60 && W.raj > .25) { const p = noNavio((random() - .5) * 5, F.bandeira[1] * (.30 + random() * .25), mastro()).clone(); toca('navio', 'pano', { p, ref: 13, v: (.35 + .5 * W.raj) * (N.atracado ? .8 : 1), var: .12 }); } }
@@ -213,7 +224,14 @@ const EV = {
   bau(p) { toca('navio', 'range', { p, ref: 8, v: .85, t: 1.5, i: 2 }); toca('passos', 'tabua', { p, ref: 8, v: .8, atraso: .25 }); }, moedas(p) { toca('menu', 'moeda', { p, ref: 9, v: .95 }); toca('menu', 'moeda', { p, ref: 9, v: .8, t: 1.12, atraso: .28 }); toca('menu', 'moeda', { p, ref: 9, v: .65, t: .94, atraso: .62 }); },
   acende() { toca('acoes', 'fosforo', { v: .75, p: JOG.p, ref: 7 }); }, apaga() { toca('acoes', 'sopra', { v: .75, p: JOG.p, ref: 7 }); },
 };
-JOG.toca = VOZ.toca = toca; JOG.som = (nome, ...a) => { if (SOM.on && EV[nome]) EV[nome](...a); };
+/** quanto o trovão perde de força e de agudos até chegar aqui */
+Object.assign(EV, {
+  trovao(p, d, longe) { const q = ouve(p, 1e4), pan = q.pan * .8, ab = 1 - .5 * W.sala - .45 * W.caverna; if (longe || d > 900) toca('tormenta', 'longe', { v: cl(1.15 - d / 5200, .25, 1.05) * ab, pan, lp: max(260, 2600 * exp(-d / 2600)) * (1 - .6 * W.sala), atraso: d / 343, var: .06 }); else { toca('tormenta', 'perto', { v: cl(1.42 - d / 900, .5, 1.35) * ab, pan, lp: max(900, 17000 * exp(-d / 420)) * (1 - .8 * W.sala), atraso: d / 343, var: .05 }); if (d < 420) toca('tormenta', 'longe', { v: .75 * ab, pan: -pan * .6, atraso: d / 343 + 1.6 + random(), lp: 900, var: .06 }); } },
+  /** o marujo toca o sino depressa: perigo no mar */ perigo() { if (JOG.aBordo) { const F = FI(), p = noNavio(F.sino[0], F.sino[1] + 1.7, F.sino[2] - .6).clone(); for (let i = 0; i < 6; i++) toca('navio', 'sino', { segue: () => p, ref: 26, v: .8 - i * .06, t: 1 + (4.3 - F.meia) * .16, var: .006, atraso: .5 + i * .34 + (i > 2 ? .5 : 0) }); } toca('tormenta', 'longe', { v: .85, t: .72, lp: 420 }); },
+  quebra(p, tipo) { const q = { x: p.x, y: p.y, z: p.z }; toca('acoes', 'impacto', { p: q, ref: 26, v: .95, t: .86, var: .08 }); toca('navio', 'range', { p: q, ref: 16, v: 1.2, t: .62, var: .1, atraso: .05 }); if (tipo === 1) toca('tormenta', 'vaga', { p: q, ref: 24, v: .8, var: .08 }); },
+  vaga(f) { const F = FI(), p = noNavio(0, 1.2, F.casco[1] - 1); toca('tormenta', 'vaga', { p: { x: p.x, y: p.y, z: p.z }, ref: 22, v: .45 + .65 * cl(f, 0, 1), t: 1.08 - .2 * cl(f, 0, 1), var: .07, lp: W.sala > .3 ? 900 : 0 }); if (random() < .5 * f) toca('navio', 'range', { p: { x: p.x, y: p.y, z: p.z }, ref: 13, v: .8, t: .72, atraso: .2, var: .1 }); },
+});
+NAVIO.aoJato = (f) => { if (SOM.on && W.dNavio < 60) EV.vaga(f); }; JOG.toca = VOZ.toca = toca; JOG.som = (nome, ...a) => { if (SOM.on && EV[nome]) EV[nome](...a); };
 
 // ---------------------------------------------------------------- a cabine do menu: madeira que range, mar batendo no casco, vento e gaivotas lá fora, e o toque dos botões
 let tM = 0, tR = 4, tG = 7; const calaJogo = () => { for (const k in SOM.lacos) if (!/^(mar|casco|vento|sanfona)$/.test(k)) SOM.lacos[k].quer = 0; };
@@ -237,6 +255,6 @@ function acorda() { if (ctx && ctx.state !== 'running' && !document.hidden) { co
 export function ligaSom() { quer = true; if (!IND || ctx) return acorda(); try { monta(); } catch (e) { ctx = null; return; } SOM.on = true; acorda(); for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, acorda, { passive: true }); document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) { const p = ctx.suspend(); if (p && p.catch) p.catch(() => {}); } else acorda(); }); }
 /** chamado a cada quadro do jogo: a escuta fica entre a câmera e o pirata */
 export function somJogo(dt) {
-  if (!SOM.on || ctx.state === 'suspended' && !SOM.prova) return; SOM.lacos.taverna.quer = SOM.lacos.sanfona.quer = 0; const e = camera.matrixWorld.elements; O.d.set(e[0], e[1], e[2]); O.f.set(-e[8], -e[9], -e[10]); O.p.setFromMatrixPosition(camera.matrixWorld); if (!U.uSubm.value) { _p.copy(JOG.p); _p.y += 1.5; O.p.lerp(_p, JOG.modo === 'leme' ? .8 : .55); }
+  if (!SOM.on || ctx.state === 'suspended' && !SOM.prova) return; SOM.lacos.taverna.quer = SOM.lacos.sanfona.quer = 0; const e = camera.matrixWorld.elements; O.d.set(e[0], e[1], e[2]); O.f.set(-e[8], -e[9], -e[10]); O.p.setFromMatrixPosition(camera.matrixWorld); if (!U.uSubm.value) { _p.copy(JOG.p); _p.y += 1.5; O.p.lerp(_p, CAM.sol ? .92 : JOG.modo === 'leme' ? .8 : .55); }
   ondas(dt); if ((tL += dt) > .07) { ambiente(tL); tL = 0; } if (!UI.menu) acasos(dt); if (POUCO) poda(dt);
 }

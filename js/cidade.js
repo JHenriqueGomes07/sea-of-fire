@@ -1,7 +1,7 @@
 // Porto de São Brás: a cidade do reino, no oeste da ilha principal. Ruas tortas, largos, pátios, muralha, porto de pedra e castelo.
 // A planta vem de ferramentas/planta.py (modelos/cidade_planta.json); as casas e o resto, de ferramentas/cidade.py.
 import { GeoUtil } from 'extras';
-import { THREE, U, V3, Q, MAGRO, dados, modelo, remenda, sombreia } from './nucleo.js';
+import { largaCopia, medeLote, THREE, U, V3, Q, MAGRO, dados, modelo, remenda, sombreia, CHUVA_MOLHA } from './nucleo.js';
 import { LUGAR, chao, sorteio } from './mundo.js';
 import { OBJ, matriz } from './objetos.js';
 import { Monte } from './monte.js';
@@ -10,6 +10,7 @@ import { HORA } from './ceu.js';
 import { TEXV, poePeca } from './vila.js';
 import { lampiao } from './cenario.js';
 import { luz, noite } from './luzes.js';
+import { fogueira } from './fogo.js';
 import { alturaMar } from './agua.js';
 import { poeAgua, atualizaChafariz } from './chafariz.js';
 const { hypot, min, max, abs, sin, cos, floor, PI } = Math, C = THREE.ShaderChunk;
@@ -17,7 +18,6 @@ export let PLANTA = null, PECAS = null, RUA = null; const CX0 = -330, CX1 = -186
 const CAMADAS = ['reboco', 'gasto', 'tabua', 'ripa', 'pedra', 'telha', 'palha', 'piso', 'viga', 'placa', 'cantaria', 'coral', 'tijolo', 'terraco', 'letreiro', 'ferro', 'muro', 'pano'];
 const GEO = {}, COL = {}; // GEO[nome] = [perto, média, longe]
 /** com pouca memória: depois que a forma está na placa de vídeo, a cópia da página não serve para mais nada */
-function largaCopia() { this.array = new this.array.constructor(0); }
 export async function carregaCidade() {
   let g; [PLANTA, PECAS, RUA, g] = await Promise.all([dados('cidade_planta'), dados('cidade_pecas'), dados('cidade_rua'), modelo(Q.nome === 'leve' ? 'cidade_leve' : 'cidade')]);
   g.scene.updateMatrixWorld(true); const J = {}; g.scene.traverse((o) => { if (!o.isMesh) return; const [nome, mt, l] = (o.name.indexOf('|') < 0 ? o.parent.name : o.name).split('|'); if (mt === 'col') { COL[nome] = o; return; } const k = nome + '|' + l; (J[k] = J[k] || []).push(enxuta(o, CAMADAS.indexOf(mt))); });
@@ -77,7 +77,7 @@ ${VENTO}`)
    if(q>.01){ vec4 g=texture(tOc,vec3(vUvO*1.12,1.)); vec3 gn=texture(tOn,vec3(vUvO*1.12,1.)).rgb; float gt=smoothstep(.20,.42,g.r-g.b*1.25+.10); diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.36,.31,.24)*(.5+g.g),g.rgb*1.1,gt)*som,q); obN=mix(obN,gn,q); } float bo=smoothstep(.675,.690,n)*(1.-q); diffuseColor.rgb*=1.-.30*bo; }
   else if(abs(cm-5.)<.5){ diffuseColor.rgb*=mix(vec3(.72,.70,.70),vec3(1.12,1.05,1.),r1.r); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.085,.088,.058),smoothstep(.56,.80,r1.g*.7+r2.r*.3)*.62); }
   else if(cm>9.5){ diffuseColor.rgb*=mix(.80,1.10,r1.r); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.66,.68,.52),smoothstep(.52,.80,r1.b*.7+r2.g*.3)*.55); } }`}`)
-      .replace('#include <roughnessmap_fragment>', C.roughnessmap_fragment.replace('float roughnessFactor = roughness;', 'float roughnessFactor=vao>.5?.95:clamp(obN.z*(vCam.y>.1?1.:1.05),.12,1.);')).replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vCam.y;')
+      .replace('#include <roughnessmap_fragment>', C.roughnessmap_fragment.replace('float roughnessFactor = roughness;', 'float roughnessFactor=vao>.5?.95:clamp(obN.z*(vCam.y>.1?1.:1.05),.12,1.);')).replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vCam.y;' + CHUVA_MOLHA)
       .replace('#include <normal_fragment_maps>', `if(vao<.5){ vec3 q0=dFdx(-vViewPosition), q1=dFdy(-vViewPosition); vec2 s0=dFdx(vUvO), s1=dFdy(vUvO); vec3 a=cross(q1,normal), b=cross(normal,q0); vec3 tt=a*s0.x+b*s1.x, bb=a*s0.y+b*s1.y; float dt=max(dot(tt,tt),dot(bb,bb)); float sc=dt==0.?0.:inversesqrt(dt); vec2 nx=obN.xy*2.-1.; vec3 nn=vec3(nx.x,-nx.y,sqrt(max(1.-dot(nx,nx),.05))); normal=normalize(tt*sc*nn.x+bb*sc*nn.y+normal*nn.z); }`)
       .replace('#include <emissivemap_fragment>', `if(vao>.5&&uNo>0.){ float id=fract(vTin.r*7.13+vTin.a*5.7), ac=step(.42,id), tr=.95+.05*sin(uT*6.+id*40.)*sin(uT*3.7+id*17.); vec2 q=vUvO-vec2(.5,.45); totalEmissiveRadiance+=uNo*ac*vec3(1.,.50,.16)*(.30+1.35*exp(-dot(q,q)*5.))*tr*mix(1.9,.55,cort); }`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular*=vao>.5?0.:min(1.,dot(diffuseColor.rgb,vec3(1.6))+.25);'); });
@@ -94,7 +94,7 @@ export class Lote {
     const T = {}, tipos = [...new Set(this.L.map((o) => o.nome))]; let nv = 0, ni = 0; for (const t of tipos) for (const g of GEO[t]) if (g) { nv += g.attributes.position.count; ni += g.index.count; }
     const B = this.B = new THREE.BatchedMesh(this.L.length, nv, ni, materialCidade()); B.name = this.nome; for (const t of tipos) { const G = GEO[t].map((g) => (g ? B.addGeometry(g) : -1)); T[t] = [0, 1, 2].map((k) => G[k] >= 0 ? G[k] : G.find((x) => x >= 0)); }
     for (const o of this.L) { const g = GEO[o.nome].find((x) => x); if (!g.boundingSphere) g.computeBoundingSphere(); o.T = T[o.nome]; o.c = g.boundingSphere.center.clone().applyMatrix4(o.M); o.r = g.boundingSphere.radius * o.M.getMaxScaleOnAxis(); o.id = B.addInstance(o.T[2]); B.setMatrixAt(o.id, o.M); const [r, gg, b] = o.cor, f = o.folha / 255; B.setColorAt(o.id, { isColor: true, r, g: gg, b, toArray(a, i) { a[i] = r; a[i + 1] = gg; a[i + 2] = b; a[i + 3] = f; return a; } }); }
-    sombreia(B, true, true, !this.pano); if (this.pano && !LEVE) B.customDepthMaterial = materialSombra(); B.matrixAutoUpdate = false; B.frustumCulled = false; if (MAGRO) for (const a of [...Object.values(B.geometry.attributes), B.geometry.index]) a.onUpload(largaCopia); pai.add(B); LOTES.push(this); return this;
+    sombreia(B, true, true, !this.pano); if (this.pano && !LEVE) B.customDepthMaterial = materialSombra(); B.matrixAutoUpdate = false; B.frustumCulled = false; medeLote(B); if (MAGRO) for (const a of [...Object.values(B.geometry.attributes), B.geometry.index]) a.onUpload(largaCopia); pai.add(B); LOTES.push(this); return this;
   }
   atualiza(cp, tudo) { const n = this.L.length, m = tudo ? n : max(6, n >> 3); for (let e = 0; e < m; e++) { const o = this.L[this.i = (this.i + 1) % n], d = (o.c.distanceTo(cp) - o.r) * o.puxa, h = 1.04, k = d < LONGE[0] * (o.nv < 1 ? h : 1) ? 0 : d < LONGE[1] * (o.nv < 2 ? h : 1) ? 1 : 2; if (k !== o.nv) { o.nv = k; this.B.setGeometryIdAt(o.id, o.T[k]); } if (o.some) { const v = d < o.some; if (v !== (o.v !== false)) { o.v = v; this.B.setVisibleAt(o.id, v); } } } }
 }
@@ -150,6 +150,19 @@ function velas() {
 export const LUGARES = {};
 const CHEIO = { barril: .82, barrilb: .82, caixote1: 1, caixote2: 1, caixote2a: 1, mesa: 1, bau: 1, canhao_carro: .9 }, SOZINHAS = new Set(['poco', 'galinheiro', 'chiqueiro', 'feno', 'cocho']), DE_PERTO = new Set(['coco', 'bananas', 'garrafa_a', 'garrafa_b', 'concha_g', 'estrela', 'vieira_a', 'pote1', 'balde', 'cesto']);
 /** as coisas da rua, no lugar que ferramentas/cid_arruma.py escolheu */
+/** a taverna do porto por dentro: mesas com tamboretes, garrafas e tigelas, prateleiras cheias atrás do balcão e barris */
+function mobiliaTaverna(c, miudo) {
+  const T = (PONTOS.taberneiro || [])[0]; if (!T) return; let g = 1716; const r = () => (g = (g * 16807) % 2147483647) / 2147483647, alto = (n) => OBJ[n].geo[0].boundingBox.max.y, s = sin(T.ry), o = cos(T.ry), dentro = (x, z) => { const a = x + 3.2, b = z + 3; return [T.p.x + a * o + b * s, T.p.z - a * s + b * o]; }, L = LUGARES.tamborete = [], y0 = T.p.y, garrafa = () => (r() < .5 ? 'garrafa_a' : 'garrafa_b');
+  (PONTOS.mesa || []).filter((q) => q.de === 'estalagem').forEach((q, i) => {
+    const { x, y, z } = q.p, a = T.ry + [.12, -.16, .10, PI / 2 + .08, -.10][i % 5], S = sin(a), C = cos(a), em = (u, v) => [x + u * C + v * S, z - u * S + v * C], yt = y + alto('mesa') * 1.1; c.poe('mesa', matriz(x, y, z, a, 1.1)); caixa(1.20, alto('mesa') * 1.1, .76, x, y + alto('mesa') * .55, z, a);
+    for (const [u, v] of [[-.36, .74], [.36, .78], [-.34, -.78], [.38, -.74]]) { if (i === 3 && u > 0 && v > 0) continue; const [X, Z] = em(u + (r() - .5) * .08, v), e = 1.08; c.poe('banco', matriz(X, y, Z, r() * 6.28, e)); L.push({ p: V3(X, y, Z), dir: a + (v > 0 ? PI : 0), h: alto('banco') * e, mesa: i }); }
+    for (let k = 0; k < 2 + (r() * 2 | 0); k++) { const [X, Z] = em((r() - .5) * .8, (r() - .5) * .30); miudo.poe(garrafa(), matriz(X, yt, Z, r() * 6.28, 1.05)); } { const [X, Z] = em(.18 - .4 * (i % 2), .12); c.poe('tigela', matriz(X, yt, Z, r() * 6.28, .8)); }
+  });
+  for (const h of [1.225, 1.825, 2.425]) for (let k = 0; k < 17; k++) if (r() < .88) { const [X, Z] = dentro(-5.86 + k * .325 + (r() - .5) * .08, -4.70 + (r() - .5) * .08); miudo.poe(garrafa(), matriz(X, y0 + h, Z, r() * 6.28, 1 + r() * .22)); }
+  for (const [x, z, n] of [[-5.2, -1.62, 'tigela'], [-4.5, -1.7, 'garrafa_a'], [-4.3, -1.52, 'garrafa_b'], [-1.9, -1.66, 'tigela'], [-1.2, -1.72, 'garrafa_b']]) { const [X, Z] = dentro(x, z); (n === 'tigela' ? c : miudo).poe(n, matriz(X, y0 + 1.07, Z, r() * 6.28, n === 'tigela' ? .85 : 1.1)); }
+  for (const [x, z] of [[.55, -4.35], [1.42, -4.42], [-5.45, -3.85]]) { const [X, Z] = dentro(x, z); c.poe('barrilb', matriz(X, y0, Z, r() * 6.28, 1.05)); caixa(.70, .95, .70, X, y0 + .47, Z, T.ry); }
+  for (const q of PONTOS.fogo || []) if (q.de === 'estalagem') { fogueira(q.p.x, q.p.y - .02, q.p.z, .70); luz({ p: V3(q.p.x + s * .55, q.p.y + .62, q.p.z + o * .55), cor: [1, .46, .15], raio: 8, forca: () => 7, brilho: 0, trem: .5 }); }
+}
 function arrumaRua(l, W) {
   const L = new Lote('rua', true), c = new Monte('cidade_rua'), miudo = new Monte('cidade_miudo', { some: LEVE ? 22 : 45, sombra: [true, false, false] }), v = V3(), lado = V3();
   for (const [n, x, z, ry, dy, e, ab, k = {}] of RUA.coisas) {
@@ -162,6 +175,6 @@ function arrumaRua(l, W) {
     if (CHEIO[n]) { const b = OBJ[n].geo[0].boundingBox, f = CHEIO[n] * e; b.getSize(lado); v.addVectors(b.min, b.max).multiplyScalar(.5).applyMatrix4(M); caixa(lado.x * f, lado.y * e, lado.z * f, v.x, v.y, v.z, ry); }
   }
   for (const q of PONTOS.pas || []) PAS.push({ o: W.poe('pas_moinho', matriz(q.p.x, q.p.y, q.p.z, q.ry)), W, p: q.p, ry: q.ry, a: 0 });
-  L.fecha(l.g); c.fecha(l.g); miudo.fecha(l.g);
+  mobiliaTaverna(c, miudo); L.fecha(l.g); c.fecha(l.g); miudo.fecha(l.g);
   for (const q of PONTOS.agua || []) if (q.de === 'chafariz') poeAgua(l, { p: q.p, ry: q.ry, bicas: (PONTOS.bica || []).filter((b) => b.de === 'chafariz').map((b) => b.p) });
 }

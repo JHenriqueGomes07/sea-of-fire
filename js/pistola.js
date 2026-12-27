@@ -3,8 +3,8 @@ import { THREE, U, V3, Q, camera } from './nucleo.js';
 import { treme } from './aparelho.js';
 import { PIR, POSE, osso, braco, punho, G, P } from './pirata.js';
 import { PIST, ESP, poePistola } from './armas.js';
-import { JOG, CAM } from './jogador.js';
-import { TIROS, LUZ } from './acoes.js';
+import { JOG, CAM, vistaAgora } from './jogador.js';
+import { TIROS, LUZ, ENCARA, MIRAS } from './acoes.js';
 import { raio } from './fisica.js';
 import { chao } from './mundo.js';
 import { alturaMar } from './agua.js';
@@ -28,7 +28,11 @@ const base = (z, y, o) => { _z.copy(z).normalize(); _y.copy(y).addScaledVector(_
 
 // ---------------------------------------------------------------- para onde ele aponta
 /** de onde sai o olhar e para que lado: do olho (1ª), da câmera (3ª) ou do rosto dele (2ª, de frente) */
-export function olhar(o, d) { const C = CAM, cp = cos(C.pitch); d.set(sin(C.yaw) * cp, -sin(C.pitch), cos(C.yaw) * cp); if (C.vista === 2) { o.set(JOG.p.x, JOG.p.y + 1.5, JOG.p.z); return; } o.copy(camera.position); if (C.vista !== 1) o.addScaledVector(d, max(0, _c.copy(JOG.p).sub(o).setY(0).dot(d)) + .45); }
+export function olhar(o, d) { const C = CAM, cp = cos(C.pitch); d.set(sin(C.yaw) * cp, -sin(C.pitch), cos(C.yaw) * cp); if (vistaAgora() > 3 && !C.alvo) return deCima(o, d); if (C.vista === 2) { o.set(JOG.p.x, JOG.p.y + 1.5, JOG.p.z); return; } o.copy(camera.position); if (C.vista !== 1) o.addScaledVector(d, max(0, _c.copy(JOG.p).sub(o).setY(0).dot(d)) + .45); }
+/** visto de cima não há mira no meio da tela: o tiro sai do peito, para a frente, e procura a altura do inimigo que estiver naquela direção */
+function deCima(o, d) {
+  const J = JOG, s = sin(CAM.yaw), c = cos(CAM.yaw); o.set(J.p.x + s * .3, J.p.y + 1.42, J.p.z + c * .3); d.set(s, -.02, c); let m = .22; for (const L of [ENCARA, MIRAS]) for (const f of L) { const q = f(); if (!q) continue; const x = q.x - o.x, z = q.z - o.z, l = hypot(x, z); if (l < .6 || l > 60) continue; const a = abs(Math.atan2(x * c - z * s, x * s + z * c)); if (a < m) { m = a; d.set(x, q.y + (L === ENCARA ? 1.15 : 0) - o.y, z).normalize(); } }
+}
 function procura() {
   olhar(OL, DI); let t = ALC, n = null, alvo = null, onde = ''; const h = raio(OL, DI, ALC); if (h) { t = h.d; n = h.n; onde = 'duro'; }
   let a = 0; for (let d = .5; d < t; d += .5 + d * .05) { const x = OL.x + DI.x * d, z = OL.z + DI.z * d, y = OL.y + DI.y * d; if (y < chao(x, z)) { t = (a + d) / 2; onde = 'chao'; n = null; break; } a = d; }

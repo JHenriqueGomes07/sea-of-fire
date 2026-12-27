@@ -2,6 +2,7 @@
 import { U, V3, Q } from './nucleo.js';
 import { chao, inclinacao, mata, LUGAR, CASA, MAR, daqui } from './mundo.js';
 import { HORA } from './ceu.js';
+import { TEMPO } from './clima.js';
 import { foraTroncos } from './fisica.js';
 import { alturaMar, normalMar, carimba } from './agua.js';
 import { respingo, bolhas, solta, GOTA } from './particulas.js';
@@ -16,7 +17,7 @@ export function pouso(p) { const o = { p, ocup: null, lugar: LUGAR.monta }; GAIV
 export function tiraPouso(o) { const i = GAIV.pousos.indexOf(o), b = o.ocup; if (i >= 0) GAIV.pousos.splice(i, 1); if (b) { o.ocup = null; b.alvo = null; if (b.est === 'chao' || b.est === 'pousa') sai(b); } }
 export function tiraPousos(l) { for (const o of [...GAIV.pousos]) if (o.lugar === l) tiraPouso(o); }
 
-let B = null, PX = null; const _a = V3(), _b = V3(), _n = V3(), noite = () => HORA.luz > .55, mar = () => U.uMare.value, onde = (o) => typeof o.p === 'function' ? o.p() : o.p, livra = (b) => { if (b.alvo) { b.alvo.ocup = null; b.alvo = null; } };
+let B = null, PX = null; const _a = V3(), _b = V3(), _n = V3(), noite = () => HORA.luz > .55 || TEMPO.chuva > .22, /* na chuva elas também pousam e se encolhem */ mar = () => U.uMare.value, onde = (o) => typeof o.p === 'function' ? o.p() : o.p, livra = (b) => { if (b.alvo) { b.alvo.ocup = null; b.alvo = null; } };
 const noCais = (x, z) => CASA && abs(x - 22) < 17 && z > 2 && z < 78, grita = (b) => GAIV.grita && GAIV.grita(b.p);
 export function criaGaivotas() {
   B = new Bando('gaivota', N, { d: [9, 21], alcance: 430 }); PX = cria('peixe_bico', 8, 'peixe', { de: 'peixe_guaiuba', rug: .26, prata: .35, dupla: true, alcance: 60, d1: 9 });

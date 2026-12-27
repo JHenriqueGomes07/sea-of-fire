@@ -1,6 +1,6 @@
 // O pirata: corpo, roupas, movimentos misturados, pés no chão e tudo que balança (abas do colete, cabelo, faixa, pena, bainha).
 import { MeshoptDecoder } from 'extras';
-import { THREE, U, Q, cena, conjunto, dados, remenda, sombreia, V3, V4 } from './nucleo.js';
+import { THREE, U, Q, cena, conjunto, dados, remenda, sombreia, V3, V4, CHUVA_GENTE, cru, devolve } from './nucleo.js';
 
 export const PIR = { g: new THREE.Group(), malhas: [], olhar: new THREE.Vector2(), pisca: { value: 0 }, boca: { value: 0 }, molha: { value: V4(-9, 0, 0, 0) }, giro: 0, visivel: true, /** 1 = está com o chapéu fora da cabeça */ nu: { value: 0 }, /** 1 = câmera nos olhos dele: a cabeça não é desenhada (a sombra dela continua) */ prim: { value: 0 }, /** lugar do chapéu quando não está na cabeça: { q, p } */ chapeu: null,
   /** cor (multiplica) e visibilidade de cada peça: 1 pele, 2 colete, 3 avesso e botões, 4 galões, 5 camisa, 6 calção, 7 faixa, 8 lenço, 9 botas, 10 couro, 11 galão do chapéu, 12 chapéu, 13 pena, 14 cabelo, 15 barba */
@@ -23,7 +23,7 @@ export function gira(i, ex, ey, ez, ang) { const s = Math.sin(ang / 2); T4[0] = 
 const MASC = {};
 export async function carregaPirata() {
   const lado = Q.nome === 'leve' ? 768 : 1024, n9 = [...Array(10).keys()]; const [j, tC, tN] = await Promise.all([dados('pirata'), conjunto(n9.map((i) => `pir${i}_c.webp`), true, lado), conjunto(n9.map((i) => `pir${i}_n.webp`), false, Q.nome === 'leve' ? 512 : 768)]);
-  const s = atob(j.b), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+  const b = cru(j.b); j.b = null;
   const iC = j.ossos.indexOf('head'), iP = j.ossos.indexOf('pena_0'); nomes = [...j.ossos, 'chapeu']; j.pai[iP] = j.ossos.length; pai = Int16Array.from([...j.pai, iC]); N = nomes.length; NA = j.nAnim; H = Float64Array.from([...j.H, j.H[iC]].flat()); /* o chapéu ganha um osso só dele, para poder sair da cabeça */ CL = j.clipes; PIR.clipes = CL; PIR.nomes = nomes; PIR.pai = pai; PIR.H = H; PIR.bainha = j.bainha; PIR.NA = NA;
   D = new Float64Array(N * 3); for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) D[i * 3 + k] = H[i * 3 + k] - (pai[i] >= 0 ? H[pai[i] * 3 + k] : 0);
   G = new Float64Array(N * 4); P = new Float64Array(N * 3); L = new Float64Array(N * 4); for (let i = 0; i < N; i++) L[i * 4 + 3] = G[i * 4 + 3] = 1;
@@ -41,7 +41,7 @@ export async function carregaPirata() {
     const mt = nome === 'rosto' ? (mats.rosto = matPirata('rosto', tC, tN)) : mats[nome], m = new THREE.SkinnedMesh(geo, mt); m.bindMode = 'detached'; m.bind(esq, new THREE.Matrix4()); m.frustumCulled = false; m.name = 'pirata_' + nome; if (mt.userData.sombra) m.customDepthMaterial = mt.userData.sombra; sombreia(m, true, false, false); PIR.g.add(m); PIR.malhas.push(m);
   }
   for (const [k, f] of Object.entries({ cima: (n) => /spine_0[23]|neck|head|clav|arm|hand|thumb|index|middle|ring|pinky/.test(n) ? (n === 'spine_02' ? .5 : 1) : 0, direito: (n) => /(clavicle|upperarm|lowerarm|hand|thumb_0\d|index_0\d|middle_0\d|ring_0\d|pinky_0\d)_r/.test(n) ? 1 : 0, esquerdo: (n) => /(clavicle|upperarm|lowerarm|hand|thumb_0\d|index_0\d|middle_0\d|ring_0\d|pinky_0\d)_l/.test(n) ? 1 : 0, maoD: (n) => /(thumb_0\d|index_0\d|middle_0\d|ring_0\d|pinky_0\d)_r/.test(n) ? 1 : 0, maoE: (n) => /(thumb_0\d|index_0\d|middle_0\d|ring_0\d|pinky_0\d)_l/.test(n) ? 1 : 0 })) MASC[k] = Float32Array.from({ length: NA }, (_, i) => f(nomes[i]));
-  PIR.g.name = 'pirata'; cena.add(PIR.g); criaFios(); noDoLenco(); return PIR;
+  PIR.g.name = 'pirata'; cena.add(PIR.g); criaFios(); noDoLenco(); devolve(b.buffer); return PIR;
 }
 
 // ---------------------------------------------------------------- materiais
@@ -63,7 +63,7 @@ function matPirata(nome, tC, tN) {
           vec3 c=vResto-vec3(0.,1.690,.030); vec2 g=vec2(atan(c.z,c.y+.012)*.098,asin(clamp(c.x/length(c),-1.,1.))*.098)/.0155; g.x+=floor(g.y+.5)*.5; vec2 q=fract(g+.5)-.5; float w=max(fwidth(g.x),fwidth(g.y)), pt=smoothstep(.20+w*.7,.20-w*.7,length(q)); pt=mix(pt,.125,smoothstep(.45,1.1,w)); float fx=smoothstep(.0008,.0,abs(h-.0165)-.0011)+smoothstep(.0008,.0,abs(h-.0215)-.0005); fx*=1.-smoothstep(.0012,.0040,fwidth(h));
           vec3 pano=(uTom[8].w>.5?uTom[8].rgb*.128:vec3(.300,.036,.024)*uTom[8].rgb); pano*=mix(.66,1.10,smoothstep(-.0022,.0022,altL-.0006*bn))*mix(.50,1.,smoothstep(.0,.006,h))*mix(1.,.80,smoothstep(.0125,.0095,h)*smoothstep(.0085,.0105,h)); vec3 cl=mix(pano*2.2+.05,vec3(.46,.40,.30),.62); pano=mix(pano,cl,max(pt*step(.026,h),min(fx,1.))*.78); diffuseColor.rgb=mix(diffuseColor.rgb,pano,lenco); pele*=1.-lenco; tecido=max(tecido,lenco); }`)
       .replace('#include <roughnessmap_fragment>', `${MOLHA} float roughnessFactor=mix(clamp(obN.z*vCam.z,.06,1.),.94,lenco); obN.xy=mix(obN.xy,vec2(.5),lenco*.7); diffuseColor.rgb*=mix(1.,.70+.18*pele,mo*(1.-olho)); roughnessFactor=mix(roughnessFactor,roughnessFactor*mix(.55,.40,pele),mo);`)
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vCam.y;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vCam.y;' + CHUVA_GENTE)
       .replace('#include <normal_fragment_maps>', `if(olho<.5) ${NORMAL('1.')} if(lenco>.01){ vec3 a=dFdx(-vViewPosition), b=dFdy(-vViewPosition), x=cross(b,normal), y=cross(normal,a); float dt=dot(a,x); normal=normalize(abs(dt)*normal-sign(dt)*lenco*(dFdx(altL)*x+dFdy(altL)*y)); }`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular*=min(1.,dot(vColor.rgb,vec3(1.3))+.22+olho*.4);'); });
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); remenda(d, 'pir_s_' + nome, (s) => { Object.assign(s.uniforms, uni); s.vertexShader = VERT(s.vertexShader, rosto); }); m.userData.sombra = d;
@@ -85,10 +85,12 @@ function matPelos(tC, tN) {
 
 // ---------------------------------------------------------------- pose: soma de movimentos
 let somaW = 0; const aL = new Float64Array(60 * 4), aP = new Float64Array(3), tL = new Float64Array(60 * 4), tP = new Float64Array(3);
+/** mais movimentos (cidade, luta e escalada), num arquivo à parte: modelos/movimentos.json */
+let _mais = null; export function maisMovimentos() { return _mais || (_mais = dados('movimentos').then((j) => { const b = cru(j.b); j.b = null; const v = ([o, t], n) => { const d = new Uint8Array(n * 8); MeshoptDecoder.decodeVertexBuffer(d, n, 8, b.subarray(o, o + t)); return new Int16Array(d.buffer); }, Q = v(j.q, j.nq), Pp = v(j.p, j.np); for (const k in j.clipes) CL[k] = Object.assign(j.clipes[k], { Q, Pp }); devolve(b.buffer); return true; }).catch((e) => { _mais = null; throw e; })); }
 function amostra(nome, t, laco) {
-  const c = CL[nome], u = c.n - 1; let f = t / c.t * u; if (laco) { f %= u; if (f < 0) f += u; } else f = Math.min(Math.max(f, 0), u - 1e-4); const i = Math.floor(f), r = f - i;
-  for (let b = 0; b < NA; b++) { const a = (c.q + b * c.n + i) * 4, d = a + 4; let x = AQ[a] + (AQ[d] - AQ[a]) * r, y = AQ[a + 1] + (AQ[d + 1] - AQ[a + 1]) * r, z = AQ[a + 2] + (AQ[d + 2] - AQ[a + 2]) * r, w = AQ[a + 3] + (AQ[d + 3] - AQ[a + 3]) * r; const n = 1 / Math.hypot(x, y, z, w); tL[b * 4] = x * n; tL[b * 4 + 1] = y * n; tL[b * 4 + 2] = z * n; tL[b * 4 + 3] = w * n; }
-  const a = (c.p + i) * 4; for (let k = 0; k < 3; k++) tP[k] = (AP[a + k] + (AP[a + 4 + k] - AP[a + k]) * r) / 1e4;
+  const c = CL[nome], u = c.n - 1, AQ_ = c.Q || AQ, AP_ = c.Pp || AP; let f = t / c.t * u; if (laco) { f %= u; if (f < 0) f += u; } else f = Math.min(Math.max(f, 0), u - 1e-4); const i = Math.floor(f), r = f - i;
+  for (let b = 0; b < NA; b++) { const a = (c.q + b * c.n + i) * 4, d = a + 4; let x = AQ_[a] + (AQ_[d] - AQ_[a]) * r, y = AQ_[a + 1] + (AQ_[d + 1] - AQ_[a + 1]) * r, z = AQ_[a + 2] + (AQ_[d + 2] - AQ_[a + 2]) * r, w = AQ_[a + 3] + (AQ_[d + 3] - AQ_[a + 3]) * r; const n = 1 / Math.hypot(x, y, z, w); tL[b * 4] = x * n; tL[b * 4 + 1] = y * n; tL[b * 4 + 2] = z * n; tL[b * 4 + 3] = w * n; }
+  const a = (c.p + i) * 4; for (let k = 0; k < 3; k++) tP[k] = (AP_[a + k] + (AP_[a + 4 + k] - AP_[a + k]) * r) / 1e4;
 }
 /** contas e movimentos emprestados para os outros bonecos (js/gente.js) */
 export { qm, qv, qde }; export function amostraPara(nome, t, laco) { amostra(nome, t, laco); return [tL, tP]; } export const temClipe = (n) => !!(CL && CL[n]); export const duracao = (n) => CL[n].t;

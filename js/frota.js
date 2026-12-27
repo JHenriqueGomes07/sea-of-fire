@@ -1,7 +1,7 @@
 // Os navios que passam pelo mar: mercadores, pescadores, a Marinha Real e os navios negros das Cinzas.
 // Só existem perto de quem joga: nascem depois do horizonte (primeiro aparecem as velas), seguem a sua rota desviando das ilhas e somem longe de novo.
 // Lugar e rumo são sempre os do mundo inteiro (não os da ilha em uso), por isso nada muda quando a ilha troca.
-import { THREE, U, V3, V4, Q, PARAM, cena, camera, dados, imagem, pixels, novoConjunto, poeCamada, fechaConjunto, sombreia } from './nucleo.js';
+import { THREE, U, V3, V4, Q, PARAM, cena, camera, dados, imagem, pixels, novoConjunto, poeCamada, fechaConjunto, sombreia, cru } from './nucleo.js';
 import { MeshoptDecoder } from 'extras';
 import { T as TELA } from './pos.js';
 import { materialArranjo, MOB, OBJ } from './objetos.js';
@@ -10,6 +10,7 @@ import { ILHAS, rodasDe } from './mapa.js';
 import { JOG } from './jogador.js';
 import { NAVIO } from './navio.js';
 import { MAR } from './mundo.js';
+import { TEMPO, RED, vagasEm, correnteza } from './clima.js';
 import { alturaMar, carimba, carimbaLonge, RASTRO } from './agua.js';
 import { luz, tiraLuz, noite } from './luzes.js';
 import { HORA } from './ceu.js';
@@ -24,7 +25,7 @@ export const VISTA = { n: { leve: 3, media: 5, alta: 6, ultra: 7 }[Q.nome], pert
 export const FROTA = [];
 
 // ---------------------------------------------------------------- os três modelos (uma versão de perto e uma de longe, cada uma num desenho só)
-const M = {}; let D = null; const bytes = (s) => { const t = atob(s), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b; };
+const M = {}; let D = null; const bytes = (s) => cru(s);
 function geometria(d, cordas) {
   const n = d.n, v = new Uint8Array(n * 20), I = new Uint8Array(d.t * 4); MeshoptDecoder.decodeVertexBuffer(v, n, 20, bytes(d.v)); MeshoptDecoder.decodeIndexBuffer(I, d.t, 4, bytes(d.i)); const W = new DataView(v.buffer), p = new Float32Array(n * 3), q = new Int8Array(n * 4), u = new Float32Array(n * 2), c = new Uint8Array(n * 4), k = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const o = i * 20, f = v[o + 7] === 2; for (let e = 0; e < 3; e++) { p[i * 3 + e] = W.getInt16(o + e * 2, true) / 32767 * d.m; q[i * 4 + e] = W.getInt8(o + 8 + e); } for (let e = 0; e < 2; e++) { const x = W.getUint16(o + 12 + e * 2, true) / 65535; u[i * 2 + e] = f ? x : d.u0 + x * d.du; } for (let e = 0; e < 4; e++) c[i * 4 + e] = v[o + 16 + e]; k[i * 3] = v[o + 6]; k[i * 3 + 1] = v[o + 7]; k[i * 3 + 2] = 1; }
@@ -93,12 +94,12 @@ export class Nau {
   largura(z) { const [z0, z1, w] = this.F.casco, u = cl((z - z0) / (z1 - z0) * (w.length - 1), 0, w.length - 1.001), i = floor(u); return w[i] + (w[i + 1] - w[i]) * (u - i); }
   tira() { cena.remove(this.g); if (this.mg) this.mg.material.dispose(); for (const o of this.mp.material) o.dispose(); this.ml.material.dispose(); for (const l of this.luzes) tiraLuz(l); const i = FROTA.indexOf(this); if (i >= 0) FROTA.splice(i, 1); this.fora = true; }
   /** vira para o rumo pedido e ganha ou perde velocidade: rumo em radianos, v em m/s */
-  navega(dt, rumo, v) { const F = this.F, g = volta(rumo - this.dir), k = min(1, .25 + this.vel / 4), q = cl(g * 1.3, -1, 1) * (F.giro[0] + F.giro[1]) * .55 * k; this.giro += (q - this.giro) * min(1, dt * .9); this.dir = volta(this.dir + this.giro * dt); v *= this.pano; const a = v > this.vel ? .55 : .8; this.vel += cl(v - this.vel, -a * dt, a * dt) + (v - this.vel) * dt * .06; this.x += sin(this.dir) * this.vel * dt; this.z += cos(this.dir) * this.vel * dt; }
+  navega(dt, rumo, v) { const F = this.F, g = volta(rumo - this.dir), k = min(1, .25 + this.vel / 4), q = cl(g * 1.3, -1, 1) * (F.giro[0] + F.giro[1]) * .55 * k; this.giro += (q - this.giro) * min(1, dt * .9); this.dir = volta(this.dir + this.giro * dt); v *= this.pano; const a = v > this.vel ? .55 : .8; this.vel += cl(v - this.vel, -a * dt, a * dt) + (v - this.vel) * dt * .06; this.x += sin(this.dir) * this.vel * dt; this.z += cos(this.dir) * this.vel * dt; if (RED.k > .01) { const q = correnteza(this.x - U.uOrig.value.x, this.z - U.uOrig.value.y); this.x += q[0] * dt; this.z += q[1] * dt; } }
   /** boia nas ondas e põe o desenho no lugar */
   poe(dt, ja) {
     const ox = U.uOrig.value.x, oz = U.uOrig.value.y, x = this.x - ox, z = this.z - oz, F = this.F, s = sin(this.dir), c = cos(this.dir), d = this.d = hypot(x - camera.position.x, z - camera.position.z), t = U.uT.value + this.fase; let ay, aa, ab; const vira = this.giro * min(1, this.vel / 5) * .32;
     if (d < 420 || ja) { const [bz, bx] = F.boia, h = (a, b) => alturaMar(x + a * c + b * s, z - a * s + b * c); if (d < 420 && (d < 160 || (this.q++ & 1))) { const pr = h(0, bz), po = h(0, -bz), ee = h(bx, 0), dd = h(-bx, 0); this.ay = (pr + po + ee + dd) / 4; this.aa = -Math.atan((pr - po) / (2 * bz)) * .8; this.ab = Math.atan((ee - dd) / (2 * bx)) * .55; } ay = this.ay ?? 0; aa = this.aa ?? 0; ab = (this.ab ?? 0) + vira; }
-    else { ay = U.uMare.value + sin(t * .62) * .22; aa = sin(t * .55 + 1) * .022; ab = sin(t * .43 + 2) * .035 + vira; }
+    else { ay = U.uMare.value + sin(t * .62) * .22 + vagasEm(this.x, this.z, U.uT.value); aa = sin(t * .55 + 1) * .022; if (TEMPO.mar > .2) { const b = F.boia[0]; aa -= Math.atan((vagasEm(this.x + b * s, this.z + b * c, U.uT.value) - vagasEm(this.x - b * s, this.z - b * c, U.uT.value)) / (2 * b)); } ab = sin(t * .43 + 2) * .035 + vira; }
     ab += this.tomba || 0; aa += this.afoc || 0; ay -= this.fundo || 0; if (ja) { this.y = ay; this.arf = aa; this.bal = ab; } else { const B = F.balanco; this.vy += ((ay - this.y) * B[0] - this.vy * B[1]) * dt; this.va += ((aa - this.arf) * B[2] - this.va * B[3]) * dt; this.vb += ((ab - this.bal) * B[4] - this.vb * B[5]) * dt; this.y += this.vy * dt; this.arf += this.va * dt; this.bal += this.vb * dt; }
     const baixa = ss(860, 1720, d) * 47 * (1 - ss(16, 48, camera.position.y)), g = this.g; g.position.set(x, this.y - .02 - baixa, z); g.quaternion.setFromEuler(_e.set(this.arf, this.dir, this.bal, 'YXZ')); g.updateMatrixWorld(true); this.baixa = baixa;
     const perto = d < VISTA.perto * (this.mp.visible ? 1.06 : 1); this.mp.visible = perto; this.ml.layers[perto ? 'disable' : 'enable'](0); const sb = d < 210; this.ml.visible = !perto || sb; this.band.visible = d < 900; atualizaMarujos(this, dt, perto && d < (LEVE ? 120 : 260));
@@ -117,8 +118,9 @@ let PERTO = [], tPerto = 0;
 /** água livre neste ponto do mundo? m = folga em metros em volta das ilhas */
 export const livre = (x, z, m = 80) => { for (const q of PERTO) if (hypot(x - q.x, z - q.z) < q.raio + m) return false; return true; };
 /** para onde apontar a proa para ir de n até (tx, tz) sem bater em nenhuma ilha; menos = ilha que não conta (o próprio destino) */
+const VO = { i: 99999, k: 0, x: 0, z: 0, raio: 80 }; /* o redemoinho ou o furacão: todos desviam dele */
 export function desvia(n, tx, tz, m = 80, menos = -1) {
-  const dx = tx - n.x, dz = tz - n.z, d = max(1, hypot(dx, dz)), a = atan2(dx, dz); let p = null, pd = 1e9; for (const q of PERTO) { if (q.i === menos) continue; const cx = q.x - n.x, cz = q.z - n.z, c = hypot(cx, cz), R = q.raio + m; if (c - R > min(d, 1500)) continue; const t = cl((cx * dx + cz * dz) / (d * d), 0, 1), e = hypot(cx - dx * t, cz - dz * t); if (e < R && c - R < pd) { pd = c - R; p = q; } }
+  const dx = tx - n.x, dz = tz - n.z, d = max(1, hypot(dx, dz)), a = atan2(dx, dz); let p = null, pd = 1e9; if (RED.k > .05) { VO.x = RED.x + U.uOrig.value.x; VO.z = RED.z + U.uOrig.value.y; VO.raio = RED.tipo === 2 ? 90 : RED.r * 1.1; } for (const q of RED.k > .05 ? [...PERTO, VO] : PERTO) { if (q.i === menos) continue; const cx = q.x - n.x, cz = q.z - n.z, c = hypot(cx, cz), R = q.raio + m; if (c - R > min(d, 1500)) continue; const t = cl((cx * dx + cz * dz) / (d * d), 0, 1), e = hypot(cx - dx * t, cz - dz * t); if (e < R && c - R < pd) { pd = c - R; p = q; } }
   if (!p) { n.lado = 0; n.desvio = -1; return a; } const cx = p.x - n.x, cz = p.z - n.z, c = hypot(cx, cz), R = p.raio + m, b = atan2(cx, cz), s = n.desvio === p.i * 8 + p.k && n.lado ? n.lado : (sign(volta(a - b)) || 1); n.desvio = p.i * 8 + p.k; n.lado = s; if (c <= R) return b + s * (PI / 2 + cl((R - c) / 60, 0, 1) * .9); return b + s * asin(R / c) * 1.02;
 }
 /** não bate nos outros navios: devolve quanto virar a mais */

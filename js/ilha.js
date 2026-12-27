@@ -1,5 +1,5 @@
 // Ilha: areia, fundo do mar, chão da mata e penhascos.
-import { THREE, U, V3, V4, Q, cena, conjunto, modelo, textura, remenda, sombreia } from './nucleo.js';
+import { THREE, U, V3, V4, Q, cena, conjunto, modelo, textura, remenda, sombreia, NORMAL_POCA } from './nucleo.js';
 import { LUGAR } from './mundo.js';
 export const CH = { tChC: { value: null }, tChN: { value: null }, tRoC: { value: null }, tRoN: { value: null }, tPraia: { value: null }, uPraia: { value: 0 }, tPeg: { value: null }, uPegA: { value: V4(0, 0, 0, 0) }, tPiso: { value: null }, uPiso: { value: V4(-404, -124, 1 / 320, 1 / 256) }, uEspT: { value: null }, uPA: { value: V3(1, 1, 1) }, uPR: { value: V3(1, 1, 1) }, uPV: { value: V3(1, 1, 1) }, uPS: { value: V3(0, 0, 1) } };
 /** as cores de cada ilha: areia, rocha e mato (multiplicam a cor da foto) e quanto a areia e a rocha perdem de cor antes disso */
@@ -37,7 +37,7 @@ void amostraCh(float l, vec2 uv, vec2 dx, vec2 dy, out vec3 c, out vec3 n){
 `;
 const FRAG_TERRENO = GLSL_CHAO + /* glsl */`
 uniform sampler2D tPraia,tPeg,uEspT,tPiso; uniform float uPraia; uniform vec4 uPegA,uPiso;
-vec3 chC,chN; float chR,chA,chMolh;
+vec3 chC,chN; float chR,chA,chMolh,chP;
 vec4 pegadaEm(vec2 p){ if(uPegA.z<=0.) return vec4(0.); vec2 q=(p-uPegA.xy)/uPegA.z+.5; if(any(lessThan(q,vec2(.01)))||any(greaterThan(q,vec2(.99)))) return vec4(0.); return textureLod(tPeg,q,0.); }
 void fazChao(vec3 P){
   float pn=uPasso*(1.+3.*smoothstep(26.,60.,P.y)); vec2 p=P.xz, e=vec2(pn,0.); vec4 m=mundoEm(p); float hl=mundoEm(p-e.xy).r,hr=mundoEm(p+e.xy).r,hu=mundoEm(p-e.yx).r,hd=mundoEm(p+e.yx).r; vec3 N=normalize(vec3(hl-hr,2.*pn,hu-hd));
@@ -79,7 +79,7 @@ void fazChao(vec3 P){
   vec3 cmo=c*mix(vec3(.60,.555,.50),vec3(.50,.455,.41),r2.g); c=mix(c,cmo,chMolh*smoothstep(1.2,-.1,prof)); chR=mix(chR,mix(.34,.15,smoothstep(.02,.16,nm2-h)),chMolh); g0*=mix(1.,.42,chMolh*smoothstep(.3,-.05,prof));
   // pegadas
   vec4 pg=pegadaEm(p); if(uPegA.z>0.){ float px=uPegA.z/uPegA.w; float a=pegadaEm(p+vec2(px,0.)).r-pegadaEm(p-vec2(px,0.)).r, b=pegadaEm(p+vec2(0.,px)).r-pegadaEm(p-vec2(0.,px)).r; vec2 gp=vec2(a,b)*1.0/(2.*px); g0+=vec2(-gp.x,gp.y)*1.35*(1.-w); c*=mix(1.,.70,clamp(-pg.r*22.,0.,1.)*(1.-w)); c*=1.+clamp(pg.r*8.,0.,.16); chMolh=max(chMolh,0.); }
-  chC=c; chN=normalize(N+vec3(g0.x,0.,-g0.y)*mix(.55,.95,perto)); chA=mix(1.,m.a,smoothstep(-.45,.0,h))*mix(1.,.55+.45*alt,.6)*mix(1.,.72,w*r2.r);
+  chP=max(max(calc,piso.b),w*.35)*(1.-chMolh); chC=c; chN=normalize(N+vec3(g0.x,0.,-g0.y)*mix(.55,.95,perto)); chA=mix(1.,m.a,smoothstep(-.45,.0,h))*mix(1.,.55+.45*alt,.6)*mix(1.,.72,w*r2.r);
 }
 `;
 // ---- penhascos: calcário claro em camadas, musgo em cima, faixa molhada embaixo
@@ -125,10 +125,10 @@ export async function carregaIlha() {
   const [cC, cN, rC, rN, gT, gP, ps] = await Promise.all([conjunto([0, 1, 2, 3, 4, 5, 6, 7].map((i) => `chao${i}_c.webp`), true), conjunto([0, 1, 2, 3, 4, 5, 6, 7].map((i) => `chao${i}_n.webp`), false), conjunto(['rocha0_c.webp', 'rocha1_c.webp'], true), conjunto(['rocha0_n.webp', 'rocha1_n.webp'], false), modelo('terreno'), modelo('penhascos'), textura('mapa_piso.webp')]); ps.wrapS = ps.wrapT = THREE.ClampToEdgeWrapping; CH.tPiso.value = ps;
   CH.tChC.value = cC; CH.tChN.value = cN; CH.tRoC.value = rC; CH.tRoN.value = rN;
   matTerreno = remenda(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), 'terreno', (s) => { Object.assign(s.uniforms, CH);
-    s.fragmentShader = '#define SEM_MOLHADO\n' + s.fragmentShader.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + FRAG_TERRENO).replace('#include <map_fragment>', 'fazChao(vMundo); diffuseColor.rgb=chC;').replace('float roughnessFactor = roughness;', '').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=chR;').replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(chN,0.)).xyz);').replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=chA; reflectedLight.indirectSpecular*=mix(chA,1.,chMolh)*mix(.25,1.,chMolh);'); });
+    s.fragmentShader = '#define SEM_MOLHADO\n#define SEM_CORTE\n#define UMIDO .62\n#define ESCURO .33\n#define POCA_K chP\n' + s.fragmentShader.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + FRAG_TERRENO).replace('#include <map_fragment>', 'fazChao(vMundo); diffuseColor.rgb=chC;').replace('float roughnessFactor = roughness;', '').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=chR;').replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(chN,0.)).xyz);' + NORMAL_POCA).replace('#include <aomap_fragment>', '{ float mw=max(chMolh,max(uTemp.y*.75,poca)); reflectedLight.indirectDiffuse*=chA; reflectedLight.indirectSpecular*=mix(chA,1.,mw)*mix(.25,1.,mw); }'); });
   const pedra = (nome, antes, fim) => remenda(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, vertexColors: true }), nome, (s) => { Object.assign(s.uniforms, CH);
-    s.fragmentShader = antes + '#define SEM_MOLHADO\n' + s.fragmentShader.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + FRAG_ROCHA).replace('#include <map_fragment>', 'vec3 nW=normalize((vec4(normalize(vNormal),0.)*viewMatrix).xyz); fazRocha(vMundo,nW,vColor.rgb); diffuseColor.rgb=roC' + fim + ';').replace('#include <color_fragment>', '').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roR;').replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(roN,0.)).xyz);')
-      .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=max(roA,.05); reflectedLight.indirectSpecular*=roA*.5;
+    s.fragmentShader = antes + '#define SEM_MOLHADO\n' + s.fragmentShader.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + FRAG_ROCHA).replace('#include <map_fragment>', 'vec3 nW=normalize((vec4(normalize(vNormal),0.)*viewMatrix).xyz); fazRocha(vMundo,nW,vColor.rgb); diffuseColor.rgb=roC' + fim + ';').replace('#include <color_fragment>', '').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roR;').replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(roN,0.)).xyz);' + NORMAL_POCA)
+      .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=max(roA,.05); reflectedLight.indirectSpecular*=roA*mix(.5,.9,uTemp.y);
       { float cv=vColor.g; if(cv>.01){ float ca=textureLod(uCaust,vMundo.xz/6.1+vMundo.y*.21,1.).r*textureLod(uCaust,vMundo.zx/8.3-vMundo.y*.17,1.).r; reflectedLight.indirectDiffuse+=diffuseColor.rgb*cv*(uSolCor*(.010+.075*ca)*vec3(.55,.95,1.)+vec3(.004,.006,.007))*(.4+.6*roA); } }`); });
   matRocha = pedra('rocha', '', ''); matRuina = pedra('ruina', '#define RUINA\n', '*mix(vec3(1.),vec3(.085,.075,.070),vColor.b)');   // a ruína do farol: a mesma pedra, com fuligem
   gT.scene.traverse((o) => { if (o.isMesh) { o.material = matTerreno; } }); gP.scene.traverse((o) => { if (o.isMesh) { o.material = matRocha; colisoes.push(o); } });

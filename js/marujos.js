@@ -1,13 +1,13 @@
 // A gente no convés dos outros navios: pessoas leves, já em pose, numa malha só por navio. Balançam de leve e, quando o navio afunda, correm para a borda e pulam no mar.
 // Os corpos vêm das pessoas do jogo (ferramentas/marujada.mjs -> modelos/marujada.json); a Marinha usa casaca azul e chapéu de três bicos, por cima da roupa.
-import { THREE, U, V3, V4, dados, remenda, sombreia } from './nucleo.js';
+import { THREE, U, V3, V4, dados, remenda, sombreia, cru } from './nucleo.js';
 import { linear } from './perfil.js';
 import { FICHAS } from './estaleiro.js';
 import { respingo } from './particulas.js';
 import { toca } from './som.js';
 import { alturaMar } from './agua.js';
 const { sin, cos, abs, max, min, sqrt, PI, random } = Math, HP = PI / 2;
-let D = null; const G = {}, bytes = (s, K) => { const t = atob(s), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return new K(b.buffer); };
+let D = null; const G = {}, bytes = (s, K) => new K(cru(s).buffer);
 export async function carregaMarujos() { const j = await dados('marujada'); D = {}; for (const k in j) { const q = j[k]; D[k] = { p: bytes(q.p, Int16Array), n: bytes(q.n, Int8Array), c: bytes(q.c, Uint8Array), i: bytes(q.i, Uint16Array) }; } }
 /** onde fica cada um: [pose, x, altura do chão, z, para onde olha] */
 const LUGAR = {

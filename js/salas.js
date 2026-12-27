@@ -51,14 +51,14 @@ export function salaDe(x, y, z) {
 const D = LEVE ? { cabine: 17, salao: 17, mapas: 13, proa: 10, coberta: 5.5 } : { cabine: 34, salao: 30, mapas: 26, proa: 18, coberta: 9 }, LOD = LEVE ? 0 : 11;
 /** a cada quadro, depois que o navio se mexeu: M = lugar do navio no mundo */
 export function atualizaSalas(dt, M, luzes) {
-  const S = SALAS; if (!S.on) return; _m.copy(M).invert(); U.uPoraoM.value.copy(_m); const c = _p.copy(camera.position).applyMatrix4(_m), d0 = c.length(); U.uPoraoOn.value = d0 < 70 ? 1 : 0; U.uPorao.value = S.luz; U.uPorao0.value.set(...P0); U.uPoraoT.value.set(NX * PASSO, NY * PASSO, NZ * PASSO); const on = S.onde = salaEm(c.x, c.y, c.z);
+  const S = SALAS; if (!S.on) return; _m.copy(M).invert(); U.uPoraoM.value.copy(_m); const furo = U.uCorte.value.w > 0, cima = furo && camera.position.y > U.uCorte.value.y; if (cima) _p.set(U.uCorte.value.x, U.uCorte.value.y - .65, U.uCorte.value.z); else _p.copy(camera.position); const c = _p.applyMatrix4(_m), d0 = c.length(); /* na visão de cima vale a sala onde o pirata está */ U.uPoraoOn.value = d0 < 70 ? 1 : 0; U.uPorao.value = S.luz; U.uPorao0.value.set(...P0); U.uPoraoT.value.set(NX * PASSO, NY * PASSO, NZ * PASSO); const on = S.onde = salaEm(c.x, c.y, c.z);
   for (const n in S.L) {
     const q = S.L[n], b = q.b, dx = Math.max(b.min.x - c.x, 0, c.x - b.max.x), dy = Math.max(b.min.y - c.y, 0, c.y - b.max.y), dz = Math.max(b.min.z - c.z, 0, c.z - b.max.z), d = Math.hypot(dx, dy, dz); let ve;
     if (on === n) ve = true; else if (on === 'coberta' || on === 'mapas') ve = false; else if (on === 'cabine') ve = n === 'salao'; else if (on === 'salao') ve = n === 'cabine' || (n === 'proa' && !LEVE); else if (on === 'proa') ve = n === 'salao' && !LEVE;
     else if (n === 'coberta') ve = c.y > 3.6 && Math.hypot(Math.max(0, Math.abs(c.x) - 1.2), Math.max(0, Math.abs(c.z - 4.6) - 2.4)) < D.coberta && c.y < 14; else if (n === 'proa') ve = d < D.proa && c.z < 8.6 && c.y < 8; else if (n === 'mapas') ve = d < D.mapas && c.y > 5.5; else ve = d < D[n];
     const l = d > LOD && on !== n ? 1 : 0; q.ve = ve; q.d = d; q.m[0].visible = ve && l === 0; q.m[1].visible = ve && (l === 1 || !LEVE); q.m[1].layers[l === 1 ? 'enable' : 'disable'](0); for (const o of q.pecas) o.visible = ve;
   }
-  S.fechado = on === 'coberta' && c.y < 3.7; // nos quartos dos marinheiros só se vê o céu pela escotilha: a ilha e o mar nem são desenhados
+  S.fechado = !cima && on === 'coberta' && c.y < 3.7; // nos quartos dos marinheiros só se vê o céu pela escotilha: a ilha e o mar nem são desenhados
   S.vidro.matrix.copy(M); S.vidro.matrixWorldNeedsUpdate = true; S.vidro.visible = d0 < 260; { const a = S.L.cabine, lim = D.cabine; uV.uLonge.value = a ? Math.min(1, Math.max(0, (a.d - lim * .72) / (lim * .22))) : 1; uV.uAcesa.value = HORA.luz; }
   // lampiões das salas: valem pela sala em que se está; as outras só quando dá para vê-las
   for (const f of luzes) if (f.nomeSala) { const n = f.nomeSala; f.peso = on === n ? 6 : on === 'coberta' || on === 'mapas' ? 0 : S.L[n] && S.L[n].ve ? (on ? (n === 'cabine' && c.z < -11 ? 8 : 1.2) : (n === 'cabine' || n === 'mapas') && c.z < -17 ? 4 : 1) : 0; } else f.peso = !on ? 1 : on === 'salao' && f.loc.z > -6 && f.loc.z < 0 ? 1.5 : .12; // os lampiões de fora quase não contam para quem está dentro

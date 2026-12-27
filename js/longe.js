@@ -1,11 +1,11 @@
 // As ilhas vistas de longe: uma malha simples por ilha (duas, conforme a distância) e as árvores como figuras planas.
 // Tudo combina com a versão de perto (mesmas cores e manchas), para a troca não aparecer.
-import { THREE, U, V4, Q, R, cena, remenda, dados } from './nucleo.js';
+import { THREE, U, V4, Q, R, cena, remenda, dados, cru } from './nucleo.js';
 import { MeshoptDecoder } from 'extras';
 import { PALETAS, corMato, GLSL_VUL } from './ilha.js';
 import { ESP, especies, ARV_PERTO } from './mata.js';
 const QUEDA = 1.1e-6; // a curva do mundo: a mesma conta da superfície do mar
-export const b64 = (s) => { const t = atob(s), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b; };
+export const b64 = (s) => cru(s);
 /** abre um pedaço de malha guardado: [vértices, índices, dados dos vértices, dados dos índices] */
 export function abreMalha([nv, ni, v, x], passo) { const a = new Uint8Array(nv * passo), t = nv > 65535 ? 4 : 2, i = t === 4 ? new Uint32Array(ni) : new Uint16Array(ni); MeshoptDecoder.decodeVertexBuffer(a, nv, passo, b64(v)); MeshoptDecoder.decodeIndexBuffer(new Uint8Array(i.buffer), ni, t, b64(x)); return { nv, a, i }; }
 

@@ -19,6 +19,7 @@ const TIPO = {
 const TOM = { sabia: [null, null, [.62, .50, .08, .80], [.09, .20, .42, .72], [.30, .26, .20, .5]], papagaio: [null, null, [.40, .52, .06, .35]], arara: [null] };
 export const AVES = { G: [], B: {} }; const noite = () => HORA.luz > .55, _v = V3(), _w = V3();
 export function criaPassaros() {
+  for (const n in GEOS) if (/^arv_/.test(n) || /^coq_[ab]/.test(n)) poleiros(n); // os galhos são medidos já na carga, enquanto os pontos estão na memória
   for (const n in TIPO) { const T = TIPO[n]; AVES.B[n] = new Bando(n, T.g * T.n[1], { d: T.d, alcance: n === 'sabia' ? 70 : 190 }); for (let g = 0; g < T.g; g++) { const k = T.n[0] + floor(random() * (T.n[1] - T.n[0] + 1)), G = { n, T, some: true, ts: random(), t: 0, est: 'galho', L: [], c: V3() }; for (let i = 0; i < k; i++) { const b = new Ave(n, sorte(T.e[0], T.e[1])); Object.assign(b, { i: AVES.G.length * 7 + i, est: 'galho', G, tom: um(TOM[n]), w: V3(), pol: null, ato: 'para', ta: 1, tv: sorte(1, 9), at: 0, susto: 0, h: 0, og: 0 }); G.L.push(b); } AVES.G.push(G); } }
 }
 // ---------------------------------------------------------------- galhos

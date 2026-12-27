@@ -48,6 +48,8 @@ export const U = {
   tMapaL: { value: null }, uMapaL: { value: V4(0, 0, 0, 0) }, // mapa de luz que a lente da cripta joga no teto
   uPorao: { value: null }, uPoraoM: { value: new THREE.Matrix4() }, uPoraoOn: { value: 0 }, uPorao0: { value: V3(-6, .6, -23.2) }, uPoraoT: { value: V3(12, 10.8, 40.8) }, // quanto do céu chega em cada canto do navio
   uLava: { value: V4(0, 0, 21, 0) }, uVul: { value: V4(0, 30, 22, 54) }, // lava da cratera (altura, força da luz, raio); ilha de vulcão (quanto, altura da cinza, raio da cratera, altura da lava)
+  uCorte: { value: V4(0, 0, 0, 0) }, uCorteC: { value: V3(0, 0, 0) }, // visão de cima: o que fica entre a câmera e o pirata some num círculo (lugar dele com a altura do corte, raio); de onde se olha
+  uTemp: { value: V4(0, 0, 0, 0) }, uMarF: { value: V3(1, 1, 1) }, uMarH: { value: V3(1, 1, 1) }, uRed: { value: V4(0, 0, 75, 0) }, uRaio: { value: V4(0, 1, 0, 0) }, // o tempo: chuva, chão molhado, nuvens, clarão do relâmpago; quanto cada família de ondas cresce; redemoinho (lugar, raio, força); de onde vem o relâmpago
   uOrig: { value: V4(0, 0, 0, 0) }, uMapa: { value: V4(0, 0, 1 / 512, 512) }, uPasso: { value: .5 }, // onde fica no mundo a ilha em uso; centro, 1/tamanho e tamanho do mapa dela; distância entre os pontos
 };
 export const NLUZ = Q.nome === 'leve' ? 4 : 7; for (let i = 0; i < NLUZ; i++) { U.uLuzP.value.push(V4(0, -999, 0, 0)); U.uLuzC.value.push(V3()); U.uLuzS.value.push(V4(-1e4, 1e4, -1e4, 1e4)); }
@@ -55,13 +57,13 @@ export const NLUZ = Q.nome === 'leve' ? 4 : 7; for (let i = 0; i < NLUZ; i++) { 
 
 // ---------------------------------------------------------------- funções comuns dos efeitos (GLSL)
 export const GLSL = /* glsl */`
-uniform float uT, uMare, uAmb, uSubm, uCav; uniform vec4 uLuzP[NLUZ]; uniform vec3 uLuzC[NLUZ]; uniform vec3 uSolDir, uSolCor, uAgK; uniform vec4 uNeb, uVento, uJog, uOrig, uLava, uVul, uMapa; uniform float uPasso;
+uniform float uT, uMare, uAmb, uSubm, uCav; uniform vec4 uLuzP[NLUZ]; uniform vec3 uLuzC[NLUZ]; uniform vec3 uSolDir, uSolCor, uAgK; uniform vec4 uNeb, uVento, uJog, uOrig, uLava, uVul, uMapa, uCorte, uTemp, uRed, uRaio; uniform vec3 uCorteC, uMarF, uMarH; uniform float uPasso;
 uniform sampler2D uCeu, uCaust, uRuido, uMundo; uniform vec4 uLuzS[NLUZ]; uniform highp sampler3D uPorao; uniform mat4 uPoraoM; uniform float uPoraoOn; uniform vec3 uPorao0,uPoraoT;
 vec2 noMapa(vec2 p){ return (p-uMapa.xy)*uMapa.z+.5; }
 vec4 mundoEm(vec2 p){ return textureLod(uMundo, noMapa(p), 0.); }
 vec3 ceuEm(vec3 d, float lod){ float az=atan(d.z,d.x)*.15915494; float el=asin(clamp(d.y,0.,1.))*.63661977; vec3 v=textureLod(uCeu, vec2(az,max(el,.004)), lod).rgb; return v; }
-float nuvemSombra(vec2 p){ vec2 q=(p+uOrig.xy)*.0017+uT*vec2(.0011,.0006); float n=textureLod(uRuido,q,0.).r*.65+textureLod(uRuido,q*2.7+.3,0.).r*.35; return mix(1.,.62,smoothstep(.50,.66,n)); }
-float caustica(vec3 p, float prof){ vec2 q=p.xz+uSolDir.xz/max(uSolDir.y,.3)*prof; float a=textureLod(uCaust,q/7.3,clamp(prof*.35,0.,3.)).r; float b=textureLod(uCaust,q.yx/11.9+.37,clamp(prof*.3,0.,3.)).r; float c=a*b*1.35+a*.2; return mix(1.,.42+c*1.25,smoothstep(0.,.5,prof)*exp(-prof*.10)); }
+float nuvemSombra(vec2 p){ vec2 q=(p+uOrig.xy)*.0017+uT*vec2(.0011,.0006); float n=textureLod(uRuido,q,0.).r*.65+textureLod(uRuido,q*2.7+.3,0.).r*.35; return mix(1.,.62,smoothstep(.50,.66,n)*(1.-uTemp.z)); }
+float caustica(vec3 p, float prof){ vec2 q=p.xz+uSolDir.xz/max(uSolDir.y,.3)*prof; float a=textureLod(uCaust,q/7.3,clamp(prof*.35,0.,3.)).r; float b=textureLod(uCaust,q.yx/11.9+.37,clamp(prof*.3,0.,3.)).r; float c=a*b*1.35+a*.2; return mix(1.,.42+c*1.25,smoothstep(0.,.5,prof)*exp(-prof*.10)*(1.-.92*uTemp.z)); }
 vec3 neblina(vec3 c, vec3 p){
   if(uSubm>.5) return c; vec3 v=p-cameraPosition; float d=length(v); vec3 r=v/max(d,1e-3); if(p.y<uMare-.08) return c;
   float a=v.y*uNeb.y; float g=abs(a)>1e-3?(1.-exp(-a))/a:1.; float od=uNeb.x*d*g*exp(-cameraPosition.y*uNeb.y); float f=(1.-exp(-od))*uNeb.z;
@@ -79,8 +81,20 @@ C.fog_vertex = `{ vec4 mw=vec4(transformed,1.);
  mw=instanceMatrix*mw;
 #endif
  vMundo=(modelMatrix*mw).xyz; }\n`;
-C.fog_pars_fragment = 'varying vec3 vMundo;\n' + GLSL;
+C.fog_pars_fragment = '#define CORTE_OK\nvarying vec3 vMundo;\n' + GLSL;
+// visão de cima: telhado, copa de árvore e vela que tapam o pirata ficam abertos num círculo de borda pontilhada
+C.clipping_planes_fragment += /* glsl */`
+#if defined(CORTE_OK) && !defined(SEM_CORTE)
+ #ifdef PERTO_SOME
+ if(uCorte.w<0.&&smoothstep(.75,1.75,distance(vMundo,uCorteC))<fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))+.004) discard;
+ #endif
+ if(uCorte.w>0.&&vMundo.y>uCorte.y){ vec3 fa=uCorteC-uCorte.xyz, fb=vMundo-uCorte.xyz; float fl=length(fa), ft=dot(fb,fa)/(fl*fl); if(ft<1.){ float fr=length(fb-fa*ft)/max(uCorte.w*(1.-ft),.05); if(fr<.86+.22*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard; } }
+#endif
+`;
 C.fog_fragment = `{ float pa=uMare-vMundo.y; if(pa>0.) gl_FragColor.rgb*=exp(-uAgK*vec3(.52,.95,1.)*pa*1.1); gl_FragColor.rgb=neblina(gl_FragColor.rgb,vMundo); }\n`;
+export const PINGOS = /* glsl */`/** as rodinhas que os pingos abrem numa poça (inclinação da água) */
+vec2 pingos(vec2 p, float q){ vec2 s=vec2(0.); for(int i=0;i<2;i++){ vec2 g=p*(i==0?5.3:7.9)+float(i)*3.7, c=floor(g), f=fract(g); vec3 h=fract(sin(vec3(dot(c,vec2(127.1,311.7)),dot(c,vec2(269.5,183.3)),dot(c,vec2(419.2,371.9)))+float(i)*17.)*43758.5453); float t=fract(uT*(1.1+.5*h.z)+h.x), v=step(h.z,q); vec2 e=f-(.3+.4*h.xy); float r=length(e), w=r-t*.34; s+=e/max(r,.02)*sin(w*58.)*exp(-w*w*420.)*(1.-t)*v; } return s; }
+`;
 C.shadowmap_pars_fragment += /* glsl */`
 #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
 float amS(sampler2DShadow m, vec3 c, float r, int n, float phi){ float s=0.; for(int i=0;i<n;i++) s+=texture(m,vec3(c.xy+vogelDiskSample(i,n,phi)*r,c.z)); return s/float(n); }
@@ -96,8 +110,17 @@ float sombraSol(){
     #endif
     s=mix(s,s2,t); }
   return s; }
+/** 1 = chove aqui; 0 = debaixo de telhado, toldo ou copa. Com o céu fechado a luz do sol cai junto com a chuva: a sombra dela diz onde a chuva não chega */
+float abrigo(){
+  float phi=interleavedGradientNoise(gl_FragCoord.xy)*6.2831853; vec3 a=vDirectionalShadowCoord[0].xyz; vec2 d=abs(a.xy-.5); if(max(d.x,d.y)<.47) return a.z<1.?amS(directionalShadowMap[0],a+vec3(0.,0.,directionalLightShadows[0].shadowBias),6./directionalLightShadows[0].shadowMapSize.x,4,phi):1.;
+  a=vDirectionalShadowCoord[1].xyz; d=abs(a.xy-.5); if(max(d.x,d.y)<.485) return a.z<1.?amS(directionalShadowMap[1],a+vec3(0.,0.,directionalLightShadows[1].shadowBias),2.5/directionalLightShadows[1].shadowMapSize.x,4,phi):1.;
+  #if NUM_DIR_LIGHT_SHADOWS > 2
+  a=vDirectionalShadowCoord[2].xyz; d=abs(a.xy-.5); if(max(d.x,d.y)<.49) return a.z<1.?texture(directionalShadowMap[2],vec3(a.xy,a.z+directionalLightShadows[2].shadowBias)):1.;
+  #endif
+  return 1.; }
+#define TEM_ABRIGO
 #endif
-`.replace(/TAP_S2/g, String(Math.max(4, Math.round(Q.tapS * .6)))).replace(/TAP_S/g, String(Q.tapS));
+${PINGOS}`.replace(/TAP_S2/g, String(Math.max(4, Math.round(Q.tapS * .6)))).replace(/TAP_S/g, String(Q.tapS));
 { // troca o laço das luzes direcionais por: um sol, três sombras, nuvens e luz dançando debaixo d'água
   const L = C.lights_fragment_begin, i = L.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'), f = L.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )');
   C.lights_fragment_begin = L.slice(0, i) + /* glsl */`
@@ -132,6 +155,9 @@ float sombraSol(){
 }
 // dentro do navio chega menos luz do céu, e ela vem das janelas e da escotilha: uma malha de pontos pronta diz quanto e de que lado
 C.lights_fragment_end = /* glsl */`
+#if defined( RE_IndirectDiffuse )
+if(uTemp.w>.001){ vec3 nr=(vec4(geometryNormal,0.)*viewMatrix).xyz; irradiance+=vec3(.72,.84,1.)*uTemp.w*(.55+.45*nr.y+.55*max(dot(nr,uRaio.xyz),0.)); } // relâmpago
+#endif
 #ifndef SEM_PORAO
   if(uPoraoOn>.5){ vec3 pn=(uPoraoM*vec4(vMundo,1.)).xyz; vec3 nn=normalize(mat3(uPoraoM)*((vec4(geometryNormal,0.)*viewMatrix).xyz)); vec3 ps=pn+nn*(uPoraoOn>1.5?.32:.16); float fo_=6.13+max(0.,-2.7-pn.z)*.1144; // 1 = navio, 2 = construção de missão, 3 = debaixo da terra // cada lado de um assoalho olha só para o seu lado (senão a luz de cima vaza para baixo)
     if(uPoraoOn>1.5) {} else if(pn.y<3.83||(pn.z<-4.&&pn.z>-9.&&pn.y<3.87)) ps.y=min(ps.y,3.56); else { ps.y=max(ps.y,4.); if(pn.z<-17.1){ if(pn.y<7.56) ps.y=min(ps.y,7.2); else ps.y=max(ps.y,7.85); } else if(pn.z<-2.8){ if(pn.y<fo_+.05) ps.y=min(ps.y,fo_-.30); else ps.y=max(ps.y,fo_+.55); } else if(pn.z>8.2){ if(pn.y<5.98) ps.y=min(ps.y,5.62); else ps.y=max(ps.y,6.4); } }
@@ -151,6 +177,74 @@ C.roughnessmap_fragment += /* glsl */`
 { float mo=smoothstep(.62,.05,vMundo.y-uMare-.18*texture2D(uRuido,(vMundo.xz+vMundo.y)*.31).g)*step(uMare-3.,vMundo.y); diffuseColor.rgb*=mix(vec3(1.),vec3(.50,.54,.52),mo); roughnessFactor=mix(roughnessFactor,roughnessFactor*.38,mo); }
 #endif
 `;
+// chuva: chão, telhado, madeira, roupa e pele molhados ficam mais escuros e lustrosos; nas baixadas, poça com os pingos abrindo rodinhas
+/** o que a chuva faz com a cor e o brilho (para quem troca o pedaço do metal: casas, objetos, navio) */
+export const CHUVA_MOLHA = /* glsl */`
+#ifndef SEM_CHUVA
+#define TEM_POCA
+float poca=0., molha=0.;
+#ifndef FLAT_SHADED
+if(uTemp.y>.004&&vMundo.y>uMare-.1){ vec3 nC=normalize((vec4(normalize(vNormal),0.)*viewMatrix).xyz); if(!gl_FrontFacing) nC=-nC; float ab=1.;
+  #ifdef TEM_ABRIGO
+  #ifndef UMIDO
+  #define UMIDO .08
+  #endif
+  ab=mix(UMIDO,1.,abrigo());
+  #endif
+  #ifndef POCA_K
+  #define POCA_K 1.
+  #endif
+  #ifndef ESCURO
+  #define ESCURO .50
+  #endif
+  float n1=texture2D(uRuido,vMundo.xz*.083).r*.6+texture2D(uRuido,vMundo.xz*.37).g*.4, es=texture2D(uRuido,vec2((vMundo.x+vMundo.z)*.9,vMundo.y*.11)).g; float mo=uTemp.y*ab*mix(.30+.45*smoothstep(.42,.62,es),1.,smoothstep(.05,.6,nC.y))*smoothstep(-.35,.05,nC.y)*smoothstep(uMare-.1,uMare+.1,vMundo.y);
+  float po=1.-metalnessFactor; diffuseColor.rgb*=mix(1.,mix(.86,ESCURO,smoothstep(.25,.85,roughnessFactor)),mo*po); roughnessFactor=mix(roughnessFactor,clamp(roughnessFactor*.42,.12,.40),mo); poca=smoothstep(.965,.992,nC.y)*smoothstep(.50,.60,n1)*smoothstep(.45,.95,mo)*(POCA_K); diffuseColor.rgb*=1.-.28*poca*po; roughnessFactor=mix(roughnessFactor,.045,poca); molha=mo*smoothstep(.94,.99,nC.y); }
+#endif
+#endif
+`;
+C.metalnessmap_fragment += CHUVA_MOLHA;
+/** gente e bichos na chuva: o pano escurece e gruda, a pele e o couro brilham (precisa de pele e olho já calculados) */
+export const CHUVA_GENTE = /* glsl */`
+#ifndef FLAT_SHADED
+if(uTemp.y>.004&&vMundo.y>uMare-.1){ vec3 nC=normalize((vec4(normalize(vNormal),0.)*viewMatrix).xyz); if(!gl_FrontFacing) nC=-nC; float es=texture2D(uRuido,vec2((vMundo.x+vMundo.z)*1.9,vMundo.y*.45)).g, mg=uTemp.y*mix(.35+.5*smoothstep(.40,.62,es),1.,smoothstep(-.1,.65,nC.y))*(1.-olho);
+  #ifdef TEM_ABRIGO
+  mg*=mix(.35,1.,abrigo());
+  #endif
+  mg*=1.-metalnessFactor; diffuseColor.rgb*=mix(1.,mix(.60,.90,pele),mg); roughnessFactor=mix(roughnessFactor,clamp(roughnessFactor*mix(.62,.50,pele),.20,.62),mg); }
+#endif
+`;
+// quanto cada ponto molhado espelha vai no canal que sobra da imagem (1 = nada); o passo das poças, em pos.js, usa isso
+C.opaque_fragment += /* glsl */`
+#if defined(TEM_POCA)&&defined(OPAQUE)&&!defined(FLAT_SHADED)
+if(molha>.01){ float nv_=abs(dot(normalize(vNormal),normalize(vViewPosition))); gl_FragColor.a=1.-clamp(.06+1.2*pow(1.-nv_,4.),0.,.90)*max(poca,molha*.34); }
+#endif
+`;
+export const NORMAL_POCA = /* glsl */`
+#if defined(TEM_POCA) && !defined(FLAT_SHADED)
+if(poca>.004){ vec3 nP=normalize(vNormal); if(dot(nP,normal)<0.) nP=-nP; float dP=distance(vMundo,cameraPosition); vec2 rp=uTemp.x>.01&&dP<24.?pingos(vMundo.xz,uTemp.x)*smoothstep(24.,8.,dP)*.30:vec2(0.); normal=normalize(mix(normal,normalize(nP+(viewMatrix*vec4(rp.x,0.,rp.y,0.)).xyz),poca)); }
+#endif
+`;
+C.normal_fragment_maps += NORMAL_POCA;
+/** depois de subir para a placa de vídeo, a cópia da lista sai da memória da página (usar em a.onUpload) */
+/** no aparelho com pouca memória: manda já para a placa as malhas prontas que estão à vista, sem esperar o primeiro desenho; assim a cópia da página sai antes de o resto chegar (moldes: malhas que ainda vão ser copiadas, e que por isso ficam; matas: também as plantas, que só podem ir depois de fotografadas para o mapa) */
+const SUBIU = new WeakSet(); export async function sobeMalhas(moldes, matas, ...raizes) {
+  if (!MAGRO) return 0; const G = [], olha = (o) => { if (!o.visible) return; const g = o.isMesh && o.geometry, a = g && g.attributes.position; if (a && !SUBIU.has(g) && !moldes.has(g) && (matas || !o.isInstancedMesh) && (a.data || a).usage === THREE.StaticDrawUsage) { SUBIU.add(g); G.push(g); } for (const f of o.children) olha(f); }; raizes.forEach(olha); if (!G.length) return 0;
+  const peso = (g) => { let s = 0; for (const a of [...Object.values(g.attributes), g.index]) if (a && !Object.getOwnPropertyDescriptor(a, 'array')?.get) s += (a.data || a).array.byteLength; return s; }, n = G.length;
+  const c = new THREE.Scene(), cam = new THREE.Camera(), bola = new THREE.Sphere(new THREE.Vector3(), 1), mat = new THREE.ShaderMaterial({ vertexShader: 'void main(){ gl_Position=vec4(position*0.,1.); }', fragmentShader: 'void main(){ gl_FragColor=vec4(0.); }', depthTest: false, depthWrite: false }), alvo = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
+  while (G.length) { const leva = []; for (let q = 0; G.length && (q < 9e6 || !leva.length);) { const g = G.pop(); q += peso(g); leva.push([g, g.drawRange.start, g.drawRange.count]); g.setDrawRange(0, 0); const m = new THREE.Mesh(g, mat); m.boundingSphere = bola; m.frustumCulled = false; m.matrixAutoUpdate = false; c.add(m); } // em levas pequenas: a estrada até a placa também ocupa memória
+    const antes = R.getRenderTarget(); try { R.setRenderTarget(alvo); R.render(c, cam); } finally { for (const [g, a, b] of leva) g.setDrawRange(a, b); c.clear(); R.setRenderTarget(antes); } R.getContext().flush(); await new Promise((ok) => setTimeout(ok, 0)); }
+  mat.dispose(); alvo.dispose(); return n;
+}
+/** no aparelho com pouca memória: apressa a faxina do navegador. Pedaços vazios, que ninguém guarda, fazem ele jogar fora o que já não serve; para assim que a faxina acontece */
+const VIGIAS = [], FOI = new Set(); if (MAGRO && window.FinalizationRegistry) { const r = window.VIGIA_FAXINA = new FinalizationRegistry((n) => { FOI.add(n); }); for (let i = 0; i < 60; i++) { const o = { n: i, sobra: [i] }; r.register(o, i); VIGIAS.push(o); } } // nasceram com a página: só a faxina grande consegue levar uma delas (a pequena, que roda toda hora, só mexe no que é novo)
+export async function faxina(voltas = 1, mb = 72, prazo = 450) {
+  if (!MAGRO || !VIGIAS.length || !window.ArrayBuffer) return; const pausa = (t) => new Promise((ok) => setTimeout(ok, t)), t0 = performance.now(), tira = () => VIGIAS.pop().n, solta = (b) => { if (b.transfer) b.transfer(0); };
+  for (let v = 1; v <= voltas && VIGIAS.length; v++) { const k = tira(), fila = [], t = performance.now(); await pausa(0);
+    for (let i = 0; !FOI.has(k) && performance.now() - t < prazo; i++) { try { if (i < mb / 8) fila.push(new ArrayBuffer(8 << 20)); else solta(new ArrayBuffer(256 << 10)); /* os grandes acordam a limpeza; os pequenos só a empurram até o fim */ } catch (e) { break; } await pausa(i < mb / 8 ? 2 : 6); }
+    fila.forEach(solta); if (!FOI.has(k)) return -1; await pausa(40); }
+  return Math.round(performance.now() - t0);
+}
+export function largaCopia() { const v = this.array; this.array = new v.constructor(0); if (MAGRO && v.byteLength === v.buffer.byteLength) devolve(v.buffer); }
 export function base(s) { Object.assign(s.uniforms, U); }
 THREE.Material.prototype.onBeforeCompile = base;
 
@@ -261,12 +355,27 @@ export async function conjunto(urls, srgb, max = Q.tex) {
   await Promise.all(urls.slice(1).map((u, i) => vez(async () => poe(await abreImagem(u), i + 1)))); return fechaConjunto(t);
 }
 // --- formas sem cópia: depois que os pontos de uma malha chegam à placa de vídeo, a lista deles sai da memória da página. Se alguém ainda precisar dela (é raro), ela é lida de volta da placa.
+/** devolve na hora a memória de uma lista que ninguém mais vai ler (sem esperar a faxina do navegador, que demora a passar) */
+export const devolve = (b) => { if (MAGRO && b && b.transfer && b.byteLength) try { b.transfer(0); } catch (e) { /* lista presa: a faxina leva depois */ } };
+const DONO = new WeakMap(); function marcaDono(a) { const q = a && (a.data || a), d = q && Object.getOwnPropertyDescriptor(q, 'array'); if (!d || !d.value || !d.value.buffer) return; const b = d.value.buffer, x = DONO.get(b); if (x === undefined) DONO.set(b, q); else if (x !== q) DONO.set(b, null); }
+/** a esfera que envolve os pontos de uma lista, medida antes de a cópia sair da memória */
+function medeEsfera(a) { const n = a.count, x0 = [1e9, 1e9, 1e9], x1 = [-1e9, -1e9, -1e9], v = new THREE.Vector3(); for (let i = 0; i < n; i++) { v.fromBufferAttribute(a, i); if (v.x < x0[0]) x0[0] = v.x; if (v.x > x1[0]) x1[0] = v.x; if (v.y < x0[1]) x0[1] = v.y; if (v.y > x1[1]) x1[1] = v.y; if (v.z < x0[2]) x0[2] = v.z; if (v.z > x1[2]) x1[2] = v.z; } const c = new THREE.Vector3((x0[0] + x1[0]) / 2, (x0[1] + x1[1]) / 2, (x0[2] + x1[2]) / 2); let r = 0; for (let i = 0; i < n; i++) r = Math.max(r, v.fromBufferAttribute(a, i).distanceToSquared(c)); return new THREE.Sphere(c, Math.sqrt(r)); }
+{ // quem já entregou os pontos à placa responde com a medida guardada, sem ler tudo de volta
+  const G = THREE.BufferGeometry.prototype, poe = G.setAttribute, poeI = G.setIndex, mede = G.computeBoundingSphere; G.setAttribute = function (n, a) { if (n === 'position' && a) a.pontos = true; marcaDono(a); return poe.call(this, n, a); }; G.setIndex = function (x) { const r = poeI.call(this, x); marcaDono(this.index); return r; };
+  G.computeBoundingSphere = function () { const p = this.attributes.position; if (p && p.esfera && !this.morphAttributes.position) { (this.boundingSphere ||= new THREE.Sphere()).copy(p.esfera); return; } mede.call(this); };
+  const K = THREE.SkinnedMesh.prototype, ossos = K.computeBoundingSphere; K.computeBoundingSphere = function () { if (this.frustumCulled) return ossos.call(this); const g = this.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); (this.boundingSphere ||= new THREE.Sphere()).copy(g.boundingSphere); };
+  const B = THREE.BatchedMesh.prototype, desenho = B._updateDrawParameters; B._updateDrawParameters = function (...r) { const x = this.geometry.index; if (x) x.soTamanho = true; try { return desenho.apply(this, r); } finally { if (x) x.soTamanho = false; } };
+}
+/** mede cada pedaço de um lote enquanto os pontos ainda estão na memória */
+export function medeLote(B) { const e = new THREE.Sphere(); for (let i = 0; i < B._geometryCount; i++) B.getBoundingSphereAt(i, e); B.computeBoundingSphere(); B.geometry.attributes.position.pontos = false; return B; }
 const SOLTAS = new WeakSet(), PROVA = PARAM.has('prova'), VOLTOU = []; if (PROVA) window.VOLTOU = VOLTOU; let alvoB = 0;
+const TAMANHO = { 1: { BYTES_PER_ELEMENT: 1 }, 2: { BYTES_PER_ELEMENT: 2 }, 4: { BYTES_PER_ELEMENT: 4 } };
 function larga(a) {
   const v = a.array; if (!v || a.leu > 2 || a.isInstancedBufferAttribute || a.usage !== THREE.StaticDrawUsage || v.byteLength < 1024) return;
-  const g = gLis, b = g.getParameter(alvoB === g.ELEMENT_ARRAY_BUFFER ? g.ELEMENT_ARRAY_BUFFER_BINDING : g.ARRAY_BUFFER_BINDING), C = v.constructor, n = v.length; if (!b) return;
+  if (a.pontos && !a.esfera && a.itemSize === 3) a.esfera = medeEsfera(a); const g = gLis, b = g.getParameter(alvoB === g.ELEMENT_ARRAY_BUFFER ? g.ELEMENT_ARRAY_BUFFER_BINDING : g.ARRAY_BUFFER_BINDING), C = v.constructor, n = v.length; if (!b) return;
   const poe = (x) => { SOLTAS.delete(b); Object.defineProperty(a, 'array', { value: x, writable: true, configurable: true, enumerable: true }); }; SOLTAS.add(b);
-  Object.defineProperty(a, 'array', { configurable: true, enumerable: true, set: poe, get() { const x = new C(n); a.leu = (a.leu || 0) + 1; if (PROVA) VOLTOU.push([n * x.BYTES_PER_ELEMENT, String(new Error().stack).split('\n').slice(2, 7).map((l) => l.trim().replace(/https?:\/\/[^/]+\//, '')).join(' < ')]); g.bindBuffer(g.COPY_READ_BUFFER, b); g.getBufferSubData(g.COPY_READ_BUFFER, 0, x); g.bindBuffer(g.COPY_READ_BUFFER, null); poe(x); return x; } });
+  Object.defineProperty(a, 'array', { configurable: true, enumerable: true, set: poe, get() { if (a.soTamanho) return TAMANHO[C.BYTES_PER_ELEMENT]; const x = new C(n); a.leu = (a.leu || 0) + 1; if (PROVA) VOLTOU.push([n * x.BYTES_PER_ELEMENT, String(new Error().stack).split('\n').slice(2, 9).map((l) => l.trim().replace(/https?:\/\/[^/]+\//, '')).join(' < ')]); g.bindBuffer(g.COPY_READ_BUFFER, b); g.getBufferSubData(g.COPY_READ_BUFFER, 0, x); g.bindBuffer(g.COPY_READ_BUFFER, null); poe(x); return x; } });
+  if (MAGRO && DONO.get(v.buffer) === a && v.byteLength === v.buffer.byteLength) devolve(v.buffer);
 }
 if (!PARAM.has('guarda')) {
   const f = gLis.bufferData, h = gLis.bufferSubData, d = gLis.deleteBuffer; gLis.bufferData = function (a, ...r) { alvoB = a; return f.call(this, a, ...r); }; gLis.bufferSubData = function (a, ...r) { alvoB = a; return h.call(this, a, ...r); };
@@ -278,9 +387,21 @@ gl.register((p) => ({ name: 'SOF_IMAGEM', loadTexture(i) { // decodifica imagens
   const d = p.json.textures[i], e = d.extensions || {}, si = (e.EXT_texture_webp || e.KHR_texture_basisu || d).source, im = p.json.images && p.json.images[si]; if (!im || im.bufferView === undefined) return null;
   return p.getDependency('bufferView', im.bufferView).then((b) => createImageBitmap(new Blob([b], { type: im.mimeType }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then((bm) => { const t = new THREE.Texture(bm); t.flipY = false; const s = (p.json.samplers || [])[d.sampler] || {}; t.wrapS = s.wrapS === 33071 ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.wrapT = s.wrapT === 33071 ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = ANISO; t.needsUpdate = true; t.onUpdate = solta; p.associations.set(t, { textures: i }); return t; });
 } }));
+// --- os modelos viajam em letras dentro de um arquivo de texto. Aqui os pedaços compridos viram números direto do que chegou da rede: nenhum texto gigante passa pela memória (eram três cópias de cada arquivo)
+const LETRA = new Uint8Array(256); { const s = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'; for (let i = 0; i < 64; i++) LETRA[s.charCodeAt(i)] = i; LETRA[61] = 0; }
+function abre64(u, a, b) { while (b > a && u[b - 1] === 61) b--; const n = b - a, r = n & 3, f = b - r, o = new Uint8Array(Math.floor(n * 3 / 4)), T = LETRA; let k = 0, i = a; for (; i < f; i += 4) { const v = T[u[i]] << 18 | T[u[i + 1]] << 12 | T[u[i + 2]] << 6 | T[u[i + 3]]; o[k++] = v >> 16; o[k++] = v >> 8; o[k++] = v; } if (r > 1) { const v = T[u[i]] << 18 | T[u[i + 1]] << 12 | (r > 2 ? T[u[i + 2]] << 6 : 0); o[k++] = v >> 16; if (r > 2) o[k++] = v >> 8; } return o; }
+/** bytes de um pedaço de dados: já pronto (veio de leDados) ou ainda em letras */
+export const cru = (s) => { if (s instanceof Uint8Array) return s; const t = atob(s), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b; };
+/** lê um arquivo de dados; cada texto com mais de 3000 letras que seja só dado puro já sai como bytes */
+export async function leDados(url) {
+  let u = new Uint8Array(await (await busca(url)).arrayBuffer()); const L = [], dec = new TextDecoder(); let txt = '', c = 0, p = 0;
+  for (;;) { const a = u.indexOf(34, p); if (a < 0) break; let b = u.indexOf(34, a + 1); while (b > 0 && u[b - 1] === 92) b = u.indexOf(34, b + 1); if (b < 0) break; if (b - a > 3000) { let ok = true; for (let i = a + 1; i < a + 400 && ok; i++) ok = LETRA[u[i]] > 0 || u[i] === 65; if (ok) { txt += dec.decode(u.subarray(c, a + 1)) + '@@' + L.length; L.push(abre64(u, a + 1, b)); c = b; } } p = b + 1; }
+  txt += dec.decode(u.subarray(c)); devolve(u.buffer); u = null; const j = JSON.parse(txt); if (!L.length) return j;
+  let falta = L.length; const poe = (o) => { for (const k of Array.isArray(o) ? o.keys() : Object.keys(o)) { if (!falta) return; const v = o[k]; if (typeof v === 'string') { if (v.charCodeAt(0) === 64 && v.charCodeAt(1) === 64) { o[k] = L[+v.slice(2)]; falta--; } } else if (v && typeof v === 'object' && !(Array.isArray(v) && typeof v[0] === 'number' && typeof v[v.length - 1] === 'number')) poe(v); } }; poe(j); return j;
+}
 export const leGLB = (buf) => new Promise((ok, no) => gl.parse(buf, '', ok, no));
 export function modelo(nome) {
-  return passoC(vez(async () => { let j = await (await busca('modelos/' + nome + '.json')).json(), s = atob(j.glb); j = null; const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); s = null; return leGLB(b.buffer); }));
+  return passoC(vez(async () => { const j = await leDados('modelos/' + nome + '.json'), b = cru(j.glb); j.glb = null; const g = await leGLB(b.buffer); if (MAGRO) { devolve(b.buffer); const x = g.parser && g.parser.extensions.KHR_binary_glTF; if (x && x.body) { devolve(x.body); x.body = null; } } return g; }));
 }
-export const dados = (nome) => passoC(vez(() => busca('modelos/' + nome + '.json').then((r) => r.json())));
+export const dados = (nome) => passoC(vez(() => leDados('modelos/' + nome + '.json')));
 export { THREE, V2, V3, V4 };

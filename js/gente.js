@@ -1,12 +1,12 @@
 // Bonecos com esqueleto: a sereia e o povo da vila. Usam os mesmos movimentos do pirata, mas cada um tem o seu corpo e os seus ossos.
 import { MeshoptDecoder } from 'extras';
-import { THREE, dados, sombreia } from './nucleo.js';
+import { THREE, dados, sombreia, cru, devolve } from './nucleo.js';
 import { qm, qv, qde, amostraPara, PIR } from './pirata.js';
 const T4 = new Float64Array(4), T4b = new Float64Array(4), T3 = new Float64Array(3), T3b = new Float64Array(3), q1 = new Float64Array(4), { hypot, min, max, sqrt, sin, cos } = Math;
 
 /** lê um arquivo feito por ferramentas/empacota_gente.mjs: esqueleto e malhas, prontos para vários bonecos */
 export async function leGente(nome) {
-  const j = await dados(nome), s = atob(j.b), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); j.b = null;
+  const j = await dados(nome), b = cru(j.b); j.b = null;
   const vert = ([o, t, st], n, K) => { const d = new Uint8Array(n * st); MeshoptDecoder.decodeVertexBuffer(d, n, st, b.subarray(o, o + t)); return new K(d.buffer); }, ind = ([ni, [o, t]]) => { const d = new Uint8Array(ni * 4); MeshoptDecoder.decodeIndexBuffer(d, ni, 4, b.subarray(o, o + t)); return new Uint32Array(d.buffer); };
   const N = j.ossos.length, pai = Int16Array.from(j.pai), H = Float64Array.from(j.H.flat()), D = new Float64Array(N * 3); for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) D[i * 3 + k] = H[i * 3 + k] - (pai[i] >= 0 ? H[pai[i] * 3 + k] : 0);
   const T = { nome, j, nomes: j.ossos, N, pai, H, D, geo: {}, dele: null };
@@ -18,15 +18,15 @@ export async function leGente(nome) {
     for (const f of ['pisca', 'boca']) if (a['f_' + f]) { const x = vert(a['f_' + f], n, Int16Array), y = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) y[i * 3 + k] = x[i * 4 + k] / 1e5; poe(f, y, 3); }
     const ns = q.niveis.map((l) => { const d = ind(l); return new THREE.BufferAttribute(n < 65536 ? new Uint16Array(d) : d, 1); }); geo.setIndex(ns[0]); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .8, 0), 2.6); geo.boundingBox = new THREE.Box3(new THREE.Vector3(-2, -2, -2), new THREE.Vector3(2, 3, 2)); T.geo[g] = ns.map((d) => { const c = new THREE.BufferGeometry(); for (const k in geo.attributes) c.setAttribute(k, geo.attributes[k]); c.setIndex(d); c.boundingSphere = geo.boundingSphere; c.boundingBox = geo.boundingBox; return c; });
   }
-  return T;
+  devolve(b.buffer); return T;
 }
 const meu = (T) => T.dele || (T.dele = Int16Array.from(T.nomes, (n) => { const i = PIR.nomes.indexOf(n); return i < PIR.NA ? i : -1; }));
 
 export class Boneco {
   /** T: de leGente; mats: { grupo: material }; grupos: quais malhas usar */
   constructor(T, mats, grupos = Object.keys(T.geo), raio = 2.4) {
-    this.T = T; const N = T.N; this.g = new THREE.Group(); this.L = new Float64Array(N * 4); this.G = new Float64Array(N * 4); this.P = new Float64Array(N * 3); this.Lp = new Float64Array(3); this.a = new Float64Array(N * 4); this.ap = new Float64Array(3); this.w = 0; this.BR = {}; this.malhas = [];
-    this.esq = new THREE.Skeleton(T.nomes.map(() => new THREE.Bone()), T.nomes.map(() => new THREE.Matrix4())); this.esq.computeBoneTexture(); this.M = this.esq.boneMatrices; this.esq.update = () => {}; this.limpa(); this.nv = 0;
+    this.T = T; const N = T.N; this.g = new THREE.Group(); this.L = new Float64Array(N * 4); this.G = new Float64Array(N * 4); this.P = new Float64Array(N * 3); this.Lp = new Float64Array(3); this.a = new Float64Array(N * 4); this.ap = new Float64Array(3); this.w = 0; this.BR = {}; this.malhas = []; this.nv = 0; if (!mats) { this.limpa(); return; } // sem malhas: quem desenha é a multidão (js/multidao.js)
+    this.esq = new THREE.Skeleton(T.nomes.map(() => new THREE.Bone()), T.nomes.map(() => new THREE.Matrix4())); this.esq.computeBoneTexture(); this.M = this.esq.boneMatrices; this.esq.update = () => {}; this.limpa();
     for (const k of grupos) { const mt = mats[k] || mats.corpo, m = new THREE.SkinnedMesh(T.geo[k][0], mt); m.bindMode = 'detached'; m.bind(this.esq, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .8, 0), raio); m.name = T.nome + '_' + k; m.userData.k = k; if (mt.userData.sombra) m.customDepthMaterial = mt.userData.sombra; sombreia(m, true, false, false); this.g.add(m); this.malhas.push(m); }
   }
   /** detalhe da malha: 0 inteira, 1 média, 2 simples */

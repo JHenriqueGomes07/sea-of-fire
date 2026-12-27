@@ -1,7 +1,7 @@
 // As pessoas do jogo: vendedores da vila e marinheiros do navio. Aqui ficam o corpo, a roupa, o olhar, a fala e os jeitos de trabalhar.
 // Quem fica onde e o que faz está em vendedores.js e tripulacao.js.
 import { livroAberto } from './livro.js';
-import { THREE, U, Q, V3, camera, conjunto, remenda, sombreia } from './nucleo.js';
+import { THREE, U, Q, V3, camera, conjunto, remenda, sombreia, CHUVA_GENTE } from './nucleo.js';
 import { PIR, qv, qde, qm } from './pirata.js';
 import { leGente, Boneco } from './gente.js';
 import { toca, SOM, naFolha } from './som.js';
@@ -18,6 +18,8 @@ export async function carregaPovo() {
   const l = LEVE ? 512 : Q.nome === 'media' ? 768 : 1024, u = (s) => (q) => `povo_${q}_${s}.webp`, pano = ['palha', 'trico', 'penteado'];
   const [c, n, ...T] = await Promise.all([conjunto([...QUEM, ...pano].map(u('c')), true, l), conjunto(['h', 'v', 'm', ...pano].map(u('n')), false, min(l, 768)), ...QUEM.map((q) => leGente('povo_' + q))]); M.c = c; M.n = n; QUEM.forEach((q, i) => { M.T[q] = T[i]; }); M.pronto = true;
 }
+/** as marcas da pele e dos panos (folhas h, v, m, palha, tricô e penteado): a multidão usa as mesmas */
+export const PELE_N = () => M.n;
 let _ex = null;
 /** Baltazar e o Capitão: corpo e pele próprios, carregados uma vez */
 export function carregaExtra() {
@@ -28,25 +30,29 @@ export function carregaExtra() {
 const NORMAL = (z) => `{ vec3 q0=dFdx(-vViewPosition), q1=dFdy(-vViewPosition); vec2 s0=dFdx(vUvO), s1=dFdy(vUvO); vec3 a=cross(q1,normal), b=cross(normal,q0); vec3 tt=a*s0.x+b*s1.x, bb=a*s0.y+b*s1.y; float dt=max(dot(tt,tt),dot(bb,bb)); float sc=dt==0.?0.:inversesqrt(dt); vFio=normalize(bb*sc+1e-5); vec2 nx=obN.xy*2.-1.; vec3 nn=vec3(nx.x,-nx.y,sqrt(max(1.-dot(nx,nx),.05))); normal=normalize(tt*sc*nn.x*${z}+bb*sc*nn.y*${z}+normal*nn.z); }`;
 /** na sombra, a luz do céu não pinta tanto de azul a pele, o linho e os cabelos brancos */
 const SOMBRA = (k) => `{ vec3 d_=max(material.diffuseColor,vec3(.004)), i_=reflectedLight.indirectDiffuse/d_; float l_=dot(i_,vec3(.30,.52,.18)); reflectedLight.indirectDiffuse=d_*mix(i_,l_*vec3(1.05,1.,.93)*mix(vec3(1.),vec3(1.07,1.,.86),step(.8,${k})),${k}*smoothstep(-.10,.10,(i_.b-i_.r)/max(l_,.002))); }`;
+/** a pele, os panos, o couro e o metal (serve ao povo da vila e à multidão da cidade). c: declarações; olhar e cara: de onde vêm; k: conta que dá a folha dos panos novos */
+export const fragCorpo = (fs, { c, olhar, cara, k, avesso = '' }) => `#define SEM_MOLHADO\n#define LUZ_EXTRA { float nl=dot(geometryNormal,directLight.direction); vec3 w=vec3(.42,.16,.09)*pele; vec3 sb=clamp((vec3(nl)+w)/(1.+w),0.,1.)-clamp(nl,0.,1.); float so=mix(luzSol,1.,.12*pele); reflectedLight.directDiffuse+=directLight.color*so*sb*vec3(1.,.55,.42)*BRDF_Lambert(material.diffuseColor); float rim=pow(1.-clamp(dot(geometryNormal,geometryViewDir),0.,1.),3.5); reflectedLight.directDiffuse+=directLight.color*luzSol*rim*tecido*clamp(nl+.35,0.,1.)*(material.diffuseColor*.5+.012)*.55; }\n` + fs
+      .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray tOc,tOn,tPc,tPn; varying vec2 vUvO; flat varying vec3 vCam; ' + c + ' vec3 vFio; float pele, tecido;\n')
+      .replace('#include <map_fragment>', `float tipo=floor(vCam.x+.5), novo=step(9.5,tipo), olho=step(1.5,tipo)*step(tipo,2.5), k_=min(tipo,9.); pele=step(tipo,1.5)+novo*step(tipo,10.5); tecido=step(2.5,tipo)*step(tipo,4.5)+step(5.5,tipo)*step(tipo,6.5)+step(8.5,tipo)*step(tipo,9.5)+step(10.5,tipo);
+        vec2 uvf=vUvO+${olhar}*olho; float eN=step(10.5,tipo); vec4 obC=mix(texture(tOc,vec3(uvf,k_)),texture(tPc,vec3(uvf,mix(${cara}.x,tipo${k},eN))),novo); vec3 obN=mix(texture(tOn,vec3(uvf,k_)).rgb,texture(tPn,vec3(uvf,mix(${cara}.y,tipo-8.,eN))).rgb,novo); diffuseColor.rgb=obC.rgb;${avesso}`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(obN.z*vCam.z,.06,1.);').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vec3(4.6,1.25,.12)*smoothstep(.5,.8,vColor.r)*step(vColor.g*2.,vColor.r)*step(vColor.b*6.,vColor.r)*(.75+.25*sin(uT*5.+vMundo.y*60.+vMundo.x*40.));')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vCam.y;' + CHUVA_GENTE)
+      .replace('#include <normal_fragment_maps>', `if(olho<.5) ${NORMAL('1.')}`)
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular*=min(1.,dot(vColor.rgb,vec3(1.3))+.22+olho*.4);' + SOMBRA('.45'));
+/** cabelos, barbas e penas. pega: como ler a mecha (obC e obN) */
+export const fragPelos = (fs, ms, { c = '', pega } = {}) => `#define SEM_MOLHADO\n#define LUZ_EXTRA { vec3 t=normalize(vFio+geometryNormal*(obN.x-.5)*.9), h=normalize(directLight.direction+geometryViewDir); float th=dot(t,h), sn=sqrt(max(0.,1.-th*th)); float th2=dot(normalize(t+geometryNormal*.18),h), s2=sqrt(max(0.,1.-th2*th2)); float at=smoothstep(-.6,.5,dot(geometryNormal,directLight.direction)); reflectedLight.directSpecular+=directLight.color*luzSol*at*(pow(sn,110.)*.035+pow(s2,26.)*material.diffuseColor*.42)*cabelo; reflectedLight.directDiffuse+=directLight.color*luzSol*material.diffuseColor*.10*clamp(1.-dot(geometryNormal,directLight.direction),0.,1.); }\n` + fs
+      .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray tOc,tOn; varying vec2 vUvO; flat varying vec3 vCam; vec3 vFio; float cabelo; ' + c + '\n')
+      .replace('#include <map_fragment>', (pega || 'vec4 obC=texture(tOc,vec3(vUvO,8.)); vec2 dq=fwidth(vUvO)*float(textureSize(tOc,0).x); obC.a*=1.+.28*max(0.,log2(max(dq.x,dq.y)+.5)); vec3 obN=texture(tOn,vec3(vUvO,8.)).rgb; cabelo=step(vUvO.x,.5);') + ' diffuseColor.rgb=obC.rgb; diffuseColor.a=obC.a*mix(' + (ms ? '.80' : '.56') + ',1.,cabelo);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=.88;').replace('#include <normal_fragment_maps>', `normal*=faceDirection; ${NORMAL('.6')}`)
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular*=.35*min(1.,dot(vColor.rgb,vec3(3.))+.2);' + SOMBRA('.85'));
 const VERT = (s) => s.replace('#include <common>', '#include <common>\nattribute vec3 tp, pisca, boca; attribute vec2 uvo; uniform float uPisca, uBoca; varying vec2 vUvO; flat varying vec3 vCam;\n').replace('#include <begin_vertex>', '#include <begin_vertex>\nvUvO=uvo; vCam=tp; transformed+=pisca*uPisca+boca*uBoca;\n');
 function materiais(quem, base) {
   const [tC, tN] = PIR.tex, ex = EXTRA.indexOf(quem), uni = { tOc: { value: tC }, tOn: { value: tN }, tPc: { value: ex < 0 ? M.c : M.c2 }, tPn: { value: ex < 0 ? M.n : M.n2 }, uPisca: { value: 0 }, uBoca: { value: 0 }, uOlhar: { value: new THREE.Vector2() }, uCara: { value: ex < 0 ? new THREE.Vector2(QUEM.indexOf(quem), BASE[base] || 0) : new THREE.Vector2(ex, ex) } }, op = { roughness: 1, metalness: 0, vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide };
   const corpo = new THREE.MeshStandardMaterial(op); remenda(corpo, 'povo_corpo', (s) => { Object.assign(s.uniforms, uni); s.vertexShader = VERT(s.vertexShader);
-    s.fragmentShader = `#define SEM_MOLHADO\n#define LUZ_EXTRA { float nl=dot(geometryNormal,directLight.direction); vec3 w=vec3(.42,.16,.09)*pele; vec3 sb=clamp((vec3(nl)+w)/(1.+w),0.,1.)-clamp(nl,0.,1.); float so=mix(luzSol,1.,.12*pele); reflectedLight.directDiffuse+=directLight.color*so*sb*vec3(1.,.55,.42)*BRDF_Lambert(material.diffuseColor); float rim=pow(1.-clamp(dot(geometryNormal,geometryViewDir),0.,1.),3.5); reflectedLight.directDiffuse+=directLight.color*luzSol*rim*tecido*clamp(nl+.35,0.,1.)*(material.diffuseColor*.5+.012)*.55; }\n` + s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray tOc,tOn,tPc,tPn; varying vec2 vUvO; flat varying vec3 vCam; uniform vec2 uOlhar,uCara; vec3 vFio; float pele, tecido;\n')
-      .replace('#include <map_fragment>', `float tipo=floor(vCam.x+.5), novo=step(9.5,tipo), olho=step(1.5,tipo)*step(tipo,2.5), k_=min(tipo,9.); pele=step(tipo,1.5)+novo*step(tipo,10.5); tecido=step(2.5,tipo)*step(tipo,4.5)+step(5.5,tipo)*step(tipo,6.5)+step(8.5,tipo)*step(tipo,9.5)+step(10.5,tipo);
-        vec2 uvf=vUvO+uOlhar*olho; float eN=step(10.5,tipo); vec4 obC=mix(texture(tOc,vec3(uvf,k_)),texture(tPc,vec3(uvf,mix(uCara.x,tipo-2.,eN))),novo); vec3 obN=mix(texture(tOn,vec3(uvf,k_)).rgb,texture(tPn,vec3(uvf,mix(uCara.y,tipo-8.,eN))).rgb,novo); diffuseColor.rgb=obC.rgb;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(obN.z*vCam.z,.06,1.);').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vec3(4.6,1.25,.12)*smoothstep(.5,.8,vColor.r)*step(vColor.g*2.,vColor.r)*step(vColor.b*6.,vColor.r)*(.75+.25*sin(uT*5.+vMundo.y*60.+vMundo.x*40.));')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vCam.y;')
-      .replace('#include <normal_fragment_maps>', `if(olho<.5) ${NORMAL('1.')}`)
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular*=min(1.,dot(vColor.rgb,vec3(1.3))+.22+olho*.4);' + SOMBRA('.45')); });
+    s.fragmentShader = fragCorpo(s.fragmentShader, { c: 'uniform vec2 uOlhar,uCara;', olhar: 'uOlhar', cara: 'uCara', k: '-2.' }); });
   const ms = Q.msaa > 0, pelos = new THREE.MeshStandardMaterial(op); pelos.alphaToCoverage = ms; pelos.alphaTest = ms ? .22 : .38;
   remenda(pelos, 'povo_pelos' + ms, (s) => { Object.assign(s.uniforms, uni); s.vertexShader = VERT(s.vertexShader);
-    s.fragmentShader = `#define SEM_MOLHADO\n#define LUZ_EXTRA { vec3 t=normalize(vFio+geometryNormal*(obN.x-.5)*.9), h=normalize(directLight.direction+geometryViewDir); float th=dot(t,h), sn=sqrt(max(0.,1.-th*th)); float th2=dot(normalize(t+geometryNormal*.18),h), s2=sqrt(max(0.,1.-th2*th2)); float at=smoothstep(-.6,.5,dot(geometryNormal,directLight.direction)); reflectedLight.directSpecular+=directLight.color*luzSol*at*(pow(sn,110.)*.035+pow(s2,26.)*material.diffuseColor*.42)*cabelo; reflectedLight.directDiffuse+=directLight.color*luzSol*material.diffuseColor*.10*clamp(1.-dot(geometryNormal,directLight.direction),0.,1.); }\n` + s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray tOc,tOn; varying vec2 vUvO; flat varying vec3 vCam; vec3 vFio; float cabelo;\n')
-      .replace('#include <map_fragment>', 'vec4 obC=texture(tOc,vec3(vUvO,8.)); vec2 dq=fwidth(vUvO)*float(textureSize(tOc,0).x); obC.a*=1.+.28*max(0.,log2(max(dq.x,dq.y)+.5)); vec3 obN=texture(tOn,vec3(vUvO,8.)).rgb; cabelo=step(vUvO.x,.5); diffuseColor.rgb=obC.rgb; diffuseColor.a=obC.a*mix(' + (ms ? '.80' : '.56') + ',1.,cabelo);')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=.88;').replace('#include <normal_fragment_maps>', `normal*=faceDirection; ${NORMAL('.6')}`)
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular*=.35*min(1.,dot(vColor.rgb,vec3(3.))+.2);' + SOMBRA('.85')); });
+    s.fragmentShader = fragPelos(s.fragmentShader, ms); });
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); d.alphaTest = .4; remenda(d, 'povo_pelos_s', (s) => { Object.assign(s.uniforms, uni); s.vertexShader = VERT(s.vertexShader); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform highp sampler2DArray tOc; varying vec2 vUvO;\n').replace('#include <map_fragment>', 'diffuseColor.a=texture(tOc,vec3(vUvO,8.)).a;'); }); pelos.userData.sombra = d;
   return { corpo, pelos, uni };
 }
@@ -64,7 +70,7 @@ export function palma(b, h, dx, dy, dz, nx, ny, nz, w = 1) {
 /** fecha os dedos (antes de monta): 0 aberta, 1 punho */
 export function dedos(b, h, k, w = 1, po = k) { for (const q of h.dd) { b.solta(q.i, w); if (q.polegar) { if (q.k > 1) b.gira(q.i, h.at.x, h.at.y, h.at.z, .75 * po * w); else b.gira(q.i, h.at.x, h.at.y, h.at.z, .25 * po * w); } else b.gira(q.i, h.a.x, h.a.y, h.a.z, [0, 1.25, 1.45, .9][q.k] * k * w); } }
 /** leva o tornozelo até (x,y,z), com o joelho para (kx,ky,kz) */
-function perna(b, l, x, y, z, kx, ky, kz) {
+export function perna(b, l, x, y, z, kx, ky, kz) {
   const { G, P, T } = b, D = T.D, I = (b.PE = b.PE || {})[l] || (b.PE[l] = ['thigh_', 'calf_', 'foot_', 'ball_'].map((n) => b.osso(n + l))), [a, c, f, bl] = I, A = a * 3, B = c * 3, F = f * 3, l1 = hypot(D[B], D[B + 1], D[B + 2]), l2 = hypot(D[F], D[F + 1], D[F + 2]), vx = x - P[A], vy = y - P[A + 1], vz = z - P[A + 2], m = hypot(vx, vy, vz) || 1e-6, mm = min(m, (l1 + l2) * .998), ux = vx / m, uy = vy / m, uz = vz / m, pr = kx * ux + ky * uy + kz * uz, ex = kx - ux * pr, ey = ky - uy * pr, ez = kz - uz * pr, el = hypot(ex, ey, ez) || 1, h = (l1 * l1 - l2 * l2 + mm * mm) / (2 * mm), r = sqrt(max(l1 * l1 - h * h, 0)), jx = ux * h + ex / el * r, jy = uy * h + ey / el * r, jz = uz * h + ez / el * r;
   qde(q1, P[B] - P[A], P[B + 1] - P[A + 1], P[B + 2] - P[A + 2], jx, jy, jz); b.giraG(a, q1); b.giraG(c, q1); qv(T3b, 0, G, c * 4, D[F], D[F + 1], D[F + 2]); qde(q1, T3b[0], T3b[1], T3b[2], ux * mm - jx, uy * mm - jy, uz * mm - jz); b.giraG(c, q1); b.segue(c); b.segue(f); for (let k = 0; k < 4; k++) G[f * 4 + k] = k === 3 ? 1 : 0; b.refaz([bl]);
 }
@@ -72,9 +78,9 @@ function perna(b, l, x, y, z, kx, ky, kz) {
 // ---------------------------------------------------------------- uma pessoa
 export const PESSOAS = new Set();
 export class Gente {
-  /** quem: nome; pai: grupo onde ela vive (a ilha ou o navio); p, dir: lugar e para onde olha; jeito: o que ela faz (JEITO) */
-  constructor({ quem, pai, p, dir = 0, jeito = null, onde = 'terra' }) {
-    const T = M.T[quem], mt = materiais(quem, T.j.base); this.quem = quem; this.nome = NOMES[quem][0]; this.oficio = NOMES[quem][1]; this.uni = mt.uni; const b = this.b = new Boneco(T, mt, ['corpo', 'pelos'], 1.7); if (LEVE) sombreia(b.malhas[1], false, false, false); this.pai = pai; pai.add(b.g); this.p = b.g.position; this.p.copy(p); this.dir = dir; this.onde = onde; this.h = medidas(b);
+  /** quem: nome; pai: grupo onde ela vive (a ilha ou o navio); p, dir: lugar e para onde olha; jeito: o que ela faz (JEITO); corpo: uma Figura da multidão (js/multidao.js), que já tem quem a desenhe */
+  constructor({ quem, pai, p, dir = 0, jeito = null, onde = 'terra', corpo = null, nome, oficio }) {
+    const T = corpo ? corpo.T : M.T[quem], mt = corpo ? null : materiais(quem, T.j.base); this.quem = quem; this.nome = corpo ? nome : NOMES[quem][0]; this.oficio = corpo ? oficio : NOMES[quem][1]; this.uni = (corpo || mt).uni; this.esc = corpo ? corpo.esc : 1; const b = this.b = corpo || new Boneco(T, mt, ['corpo', 'pelos'], 1.7); if (LEVE && !corpo) sombreia(b.malhas[1], false, false, false); this.pai = pai; if (!corpo) pai.add(b.g); this.p = b.g.position; this.p.copy(p); this.dir = dir; this.onde = onde; this.h = medidas(b);
     this.I = Object.fromEntries(['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head', 'clavicle_l', 'clavicle_r', 'foot_l', 'foot_r', 'ball_l', 'ball_r', 'upperarm_l', 'upperarm_r'].map((n) => [n, b.osso(n)])); this.alt = T.j.altura; this.kP = T.H[this.I.pelvis * 3 + 1] / PIR.H[PIR.nomes.indexOf('pelvis') * 3 + 1]; this.olhoY = T.H[this.I.head * 3 + 1] + .07;
     this.t = random() * 40; this.rit = sorte(.88, 1.08); this.v = 0; this.an = 0; this.fase = random(); this.ol = { y: 0, x: 0, ay: 0, ax: 0, t: 0 }; this.tp = sorte(1, 4); this.falaT = 0; this.w = {}; this.lp = 0; this.eu = V3(); this.d = 99; this.base = dir; this.pula = 0; this.jeito = null; this.prox = null; this.jw = 0; this.ges = null; this.caminho = null; this.atento = 0; if (jeito) this.faz(jeito, true); b.g.name = 'pessoa_' + quem; b.g.rotation.y = dir; PESSOAS.add(this);
   }
@@ -87,7 +93,7 @@ export class Gente {
   /** só mexe a boca por d segundos: a voz é tocada pela cena */
   mexe(d) { this.falou = ''; this.falaT = this.falaL = max(.3, d); }
   /** lugar da cabeça no mundo */
-  cabeca(out = V3()) { return out.set(0, this.olhoY + this.lp, .06).applyQuaternion(this.b.g.quaternion).add(this.p).applyMatrix4(this.pai.matrixWorld); }
+  cabeca(out = V3()) { return out.set(0, this.olhoY + this.lp, .06).multiplyScalar(this.esc).applyQuaternion(this.b.g.quaternion).add(this.p).applyMatrix4(this.pai.matrixWorld); }
   gesto(clipe, op = {}) { this.ges = { c: clipe, t: op.de || 0, T: op.ate || PIR.clipes[clipe].t, r: op.ritmo || 1, w: 0, cima: op.cima !== false }; }
   lugarMundo(out = V3()) { return out.copy(this.p).applyMatrix4(this.pai.matrixWorld); }
   /** começou (ou acabou) uma conversa com ela: larga o serviço, olha para o jogador e depois volta ao que fazia */
@@ -125,7 +131,7 @@ export class Gente {
   /** para onde ela olha: quem está perto, ou o trabalho, ou em volta */
   encara(dt, w, J) {
     const o = this.ol, I = this.I, b = this.b; let ay = 0, ax = 0, r = 3.2; const e = this.eu, perto = this.alvo || (this.d < (this.atento > 0 ? 9 : 4.2) ? e : null); let ve = 0; if (this.atento > 0) this.atento -= dt;
-    if (perto) { const dx = perto.x - this.p.x, dz = perto.z - this.p.z, y = volta(atan2(dx, dz) - this.dir), i = I.head * 3 + 1, cai = b.P[i] > .3 ? b.P[i] - b.T.H[i] : 0, q = I.spine_03 * 4, tomba = b.P[i] > .3 ? asin(cl(2 * (b.G[q + 3] * b.G[q] - b.G[q + 1] * b.G[q + 2]), -1, 1)) : 0, p = atan2(perto.y - this.p.y - this.olhoY - cai, hypot(dx, dz)); ve = 1 - ss(1.5, 2.0, abs(y)); ay = cl(y, -1.35, 1.35) * ve; ax = cl(-p - tomba * .85, -.72, .5) * ve; r = 5; }
+    if (perto) { const dx = perto.x - this.p.x, dz = perto.z - this.p.z, y = volta(atan2(dx, dz) - this.dir), i = I.head * 3 + 1, cai = b.P[i] > .3 ? b.P[i] - b.T.H[i] : 0, q = I.spine_03 * 4, tomba = b.P[i] > .3 ? asin(cl(2 * (b.G[q + 3] * b.G[q] - b.G[q + 1] * b.G[q + 2]), -1, 1)) : 0, p = atan2(perto.y - this.p.y - (this.olhoY + cai) * this.esc, hypot(dx, dz)); ve = 1 - ss(1.5, 2.0, abs(y)); ay = cl(y, -1.35, 1.35) * ve; ax = cl(-p - tomba * .85, -.72, .5) * ve; r = 5; }
     const ocupa = J && J.olha && ve < .5 ? J.olha(this, this.t, this.jeito) : null; if (ocupa) { ay = mi(ay, ocupa[0], w); ax = mi(ax, ocupa[1], w); } else if (ve < .5) { if ((o.t -= dt) < 0) { o.t = sorte(1.6, 5.5); o.ry = random() < .4 ? 0 : sorte(-.8, .8); o.rx = sorte(-.08, .16); } ay += (o.ry || 0) * (1 - ve); ax += (o.rx || 0) * (1 - ve); r = 2.4; }
     o.y += (ay - o.y) * min(1, dt * r); o.x += (ax - o.x) * min(1, dt * r); const f = this.falaT > 0 ? 1 : 0, fx = f * (.05 * sin(this.t * 5.1) + .04 * sin(this.t * 3.3)), fy = f * .06 * sin(this.t * 2.6), y = o.y + fy, x = o.x + fx; b.gira(I.spine_03, 0, 1, 0, y * .16); b.gira(I.neck_01, 0, 1, 0, y * .34); b.gira(I.head, 0, 1, 0, y * .50); b.gira(I.neck_01, 1, 0, 0, x * .4); b.gira(I.head, 1, 0, 0, x * .6); this.uni.uOlhar.value.set(cl((ay - o.y) * .035, -.02, .02), 0);
   }
@@ -152,6 +158,11 @@ const poeVara = (o, x, y, z, dx, dy, dz, giro = 0) => { _a.set(dx, dy, dz).norma
 // ---------------------------------------------------------------- jeitos: o que cada um fica fazendo. corpo(e, t, w, j) dobra o tronco; maos(e, t, w, j) leva as mãos
 export const inclina = (e, a, w, y = 0) => { const b = e.b, I = e.I; for (const [n, k] of [['spine_01', .34], ['spine_02', .36], ['spine_03', .30]]) { b.gira(I[n], 1, 0, 0, a * k * w); if (y) b.gira(I[n], 0, 1, 0, y * k * w); } };
 /** leva a mão com a palma junto: l lado, (x,y,z) meio da palma, dedos d, palma n */
+/** perdeu o equilíbrio: o tronco vai para trás, os braços abrem e giram, e ele se recompõe. k: de 0 a 1 no tempo */
+export function desequilibra(e, k, f = 1) {
+  const b = e.b, I = e.I, w = ss(0, .10, k) * (1 - ss(.66, 1, k)) * f, vai = ss(0, .10, k) * (1 - ss(.24, .56, k)) * f, volta_ = ss(.36, .60, k) * (1 - ss(.70, 1, k)) * f, a = k * 9.5; inclina(e, -.62 * vai + .34 * volta_, 1, .16 * sin(a) * w);
+  b.gira(I.upperarm_l, 0, 0, 1, (.95 + .40 * sin(a)) * w); b.gira(I.upperarm_l, 1, 0, 0, -.55 * cos(a) * w); b.gira(I.lowerarm_l, 1, 0, 0, -.35 * w); b.gira(I.upperarm_r, 0, 0, 1, -(.80 + .40 * sin(a + 1.4)) * w); b.gira(I.upperarm_r, 1, 0, 0, -.55 * cos(a + 1.4) * w); b.gira(I.lowerarm_r, 1, 0, 0, -.35 * w); b.gira(I.head, 1, 0, 0, .34 * vai - .12 * volta_);
+}
 export const pega = (e, l, x, y, z, d, n, w = 1, cot = [l === 'l' ? .9 : -.9, -.55, -.5]) => { const h = e.h[l], L = .075; _a.set(...d).normalize(); _b.set(...n).normalize(); const px = x - _a.x * L - _b.x * .018, py = y - _a.y * L - _b.y * .018, pz = z - _a.z * L - _b.z * .018; e.b.braco(l, px, py, pz, ...cot, w); palma(e.b, h, ...d, ...n, w); };
 /** barulhinho do serviço a cada volta do movimento, só para quem está perto */
 const ouve = (e, c, g, v) => { const n = floor(c); if (n === e.vez) return; e.vez = n; if (e.d < 15 && e.jw > .7) toca('gente', g, { p: e.cabeca(V3()), ref: 3, v }); };
@@ -223,10 +234,10 @@ const mi3 = (a, b, k) => [mi(a[0], b[0], k), mi(a[1], b[1], k), mi(a[2], b[2], k
 // ---------------------------------------------------------------- a cada quadro
 const _i = new THREE.Matrix4(), _e = V3(), _w = V3(), _prumo = new THREE.Quaternion(), _um = new THREE.Quaternion(), _y = new THREE.Quaternion(), CIMA = V3(0, 1, 0); let paiAnt = null;
 export function atualizaPovo(dt, joga = true) {
-  paiAnt = null; for (const g of PESSOAS) { if (g.lugar && g.lugar !== LUGAR.aqui) continue; if (g.pai !== paiAnt) { paiAnt = g.pai; _i.copy(g.pai.matrixWorld).invert(); _e.set(JOG.p.x, JOG.p.y + 1.6, JOG.p.z).applyMatrix4(_i); if (g.onde === 'navio') { _w.copy(CIMA).transformDirection(_i); _prumo.setFromUnitVectors(CIMA, _w); _prumo.slerp(_um, .3); } } g.lugarMundo(_w); g.passo(dt, _e, _w.distanceTo(camera.position)); if (g.onde === 'navio') g.b.g.quaternion.copy(_prumo).multiply(_y.setFromAxisAngle(CIMA, g.dir)); /* no balanço, a pessoa fica quase a prumo */
+  paiAnt = null; for (const g of PESSOAS) { if (g.cidadao || (g.lugar && g.lugar !== LUGAR.aqui)) continue; if (g.pai !== paiAnt) { paiAnt = g.pai; _i.copy(g.pai.matrixWorld).invert(); _e.set(JOG.p.x, JOG.p.y + 1.6, JOG.p.z).applyMatrix4(_i); if (g.onde === 'navio') { _w.copy(CIMA).transformDirection(_i); _prumo.setFromUnitVectors(CIMA, _w); _prumo.slerp(_um, .3); } } g.lugarMundo(_w); g.passo(dt, _e, _w.distanceTo(camera.position)); if (g.onde === 'navio') g.b.g.quaternion.copy(_prumo).multiply(_y.setFromAxisAngle(CIMA, g.dir)); /* no balanço, a pessoa fica quase a prumo */
     if (JOG.modo === 'chao' && g.d < 1.6 && abs(_e.y - 1.6 - g.p.y) < 1.4) { const dx = JOG.p.x - _w.x, dz = JOG.p.z - _w.z, d = hypot(dx, dz) || .01; if (d < .52) { const k = (.52 - d) * min(1, dt * 14) / d; JOG.p.x += dx * k; JOG.p.z += dz * k; } } }
 }
 /** tira todas as pessoas de um grupo (a tripulação, quando o navio muda) */
 export function tiraPovo(pai) { for (const g of [...PESSOAS]) if (!pai || g.pai === pai) g.tira(); }
 /** quem está sob este ponto da tela (o toque do dedo ou o centro da mira): { g, d } ou null */
-export function pessoaEm(x, y, folga = 46) { let m = null, mv = 1e9; for (const g of PESSOAS) { if (g.lugar && g.lugar !== LUGAR.aqui) continue; g.lugarMundo(_w); const d = _w.distanceTo(camera.position); if (d > 30) continue; _c.copy(_w); _c.y += g.alt * .55; _c.project(camera); if (_c.z > 1) continue; const px = (_c.x * .5 + .5) * innerWidth, py = (.5 - _c.y * .5) * innerHeight, h = innerHeight / (2 * Math.tan(camera.fov * PI / 360) * d), fx = max(0, abs(x - px) - h * .30), fy = max(0, abs(y - py) - h * g.alt * .55), f = hypot(fx, fy); if (f < folga && f * 9 + d < mv) { mv = f * 9 + d; m = { g, d: hypot(_w.x - JOG.p.x, _w.y - JOG.p.y, _w.z - JOG.p.z) }; } } return m; }
+export function pessoaEm(x, y, folga = 46) { let m = null, mv = 1e9; for (const g of PESSOAS) { if ((g.cidadao && !g.tem) || (g.lugar && g.lugar !== LUGAR.aqui)) continue; g.lugarMundo(_w); const d = _w.distanceTo(camera.position); if (d > 30) continue; _c.copy(_w); _c.y += g.alt * .55; _c.project(camera); if (_c.z > 1) continue; const px = (_c.x * .5 + .5) * innerWidth, py = (.5 - _c.y * .5) * innerHeight, h = innerHeight / (2 * Math.tan(camera.fov * PI / 360) * d), fx = max(0, abs(x - px) - h * .30), fy = max(0, abs(y - py) - h * g.alt * .55), f = hypot(fx, fy); if (f < folga && f * 9 + d < mv) { mv = f * 9 + d; m = { g, d: hypot(_w.x - JOG.p.x, _w.y - JOG.p.y, _w.z - JOG.p.z) }; } } return m; }

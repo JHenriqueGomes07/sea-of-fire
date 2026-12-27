@@ -1,5 +1,5 @@
 // Montes de coisas repetidas (barris, caixotes, canhões, lampiões...): um desenho só para centenas de peças, cada uma com a versão certa para a distância e sumindo quando está longe.
-import { THREE, Q, V3, sombreia } from './nucleo.js';
+import { THREE, Q, V3, sombreia, medeLote } from './nucleo.js';
 import { OBJ, MOB } from './objetos.js';
 import { LUGAR } from './mundo.js';
 const { max } = Math, PERTO = { leve: 7, media: 16, alta: 30, ultra: 48 }[Q.nome], SOME = { leve: 45, media: 85, alta: 140, ultra: 220 }[Q.nome], MONTES = [], _p = V3(1e9, 0, 0);
@@ -12,7 +12,7 @@ export class Monte {
       const L = this.L[t], tipos = [...new Set(L.map((o) => o.nome))]; let nv = 0, ni = 0; for (const n of tipos) for (const g of OBJ[n].geo.slice(0, 2)) if (g) { nv += g.attributes.position.count; ni += g.index.count; }
       const B = new THREE.BatchedMesh(L.length, nv, ni, MOB[t]), G = {}; B.name = this.nome + '_' + t; for (const n of tipos) { const a = B.addGeometry(OBJ[n].geo[0]), b = OBJ[n].geo[1] ? B.addGeometry(OBJ[n].geo[1]) : a; G[n] = [a, b]; }
       const tem = L.some((o) => o.cor), c = new THREE.Color(); for (const o of L) { const g = OBJ[o.nome].geo[0]; if (!g.boundingSphere) g.computeBoundingSphere(); o.c = g.boundingSphere.center.clone().applyMatrix4(o.M); o.r = g.boundingSphere.radius * o.M.getMaxScaleOnAxis(); o.G = G[o.nome]; o.k = 1; o.v = true; o.id = B.addInstance(o.G[1]); B.setMatrixAt(o.id, o.M); if (tem) B.setColorAt(o.id, o.cor ? c.setRGB(...o.cor) : c.setRGB(1, 1, 1)); }
-      sombreia(B, ...this.sombra); if (MOB[t].userData.sombra) B.customDepthMaterial = MOB[t].userData.sombra; B.matrixAutoUpdate = false; B.frustumCulled = false; pai.add(B); this.T.push({ B, L, i: 0 });
+      sombreia(B, ...this.sombra); if (MOB[t].userData.sombra) B.customDepthMaterial = MOB[t].userData.sombra; B.matrixAutoUpdate = false; B.frustumCulled = false; medeLote(B); pai.add(B); this.T.push({ B, L, i: 0 });
     }
     this.L = {}; MONTES.push(this); return this;
   }

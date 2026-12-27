@@ -12,6 +12,8 @@ import { OBJ, matriz } from './objetos.js';
 import { raio } from './fisica.js';
 import { Chama, ss } from './cripta.js';
 import { labareda } from './fogo.js';
+import { Risco, bateAco } from './aco.js';
+import { recebe } from './punhos.js';
 import { solta, FAISCA, FUMACA, FULIGEM } from './particulas.js';
 import { toca } from './som.js';
 import { luz, tiraLuz } from './luzes.js';
@@ -21,15 +23,10 @@ const { sin, cos, min, max, abs, PI, hypot, atan2, random, floor } = Math, cl = 
 /** as três partes do duelo: quanto ele avisa, corre, descansa, quantos golpes seguidos, quanto machuca e por quanto tempo fica aberto */
 const FASES = [{ aviso: .72, vel: 2.7, pausa: [.9, 1.6], golpes: [1, 2], dano: .13, perto: 3.5, abre: 1.75 }, { aviso: .58, vel: 3.3, pausa: [.6, 1.2], golpes: [2, 3], dano: .15, perto: 3.3, abre: 1.6 }, { aviso: .50, vel: 3.8, pausa: [.4, .9], golpes: [2, 3], dano: .17, perto: 3.1, abre: 1.55 }];
 /** em que instante cada movimento acerta, onde ele segura armado, e onde acaba */
-const CORTE = { golpeA: [.16, .03, .42], golpeB: [.22, .04, .54], golpeC: [.62, .55, 1.67] };
+const CORTE = { golpeA: [.25, .03, .42], golpeB: [.26, .04, .54], golpeC: [.68, .55, 1.67] };
 let ATUAL = null; const VALE = () => (ATUAL && !ATUAL.fora && !ATUAL.quieto ? ATUAL : null);
 
-// ---------------------------------------------------------------- rastro de fogo da lâmina e a roda de fogo do golpe pesado
-class Risco {
-  constructor(n = 16) { this.n = n; this.L = []; const g = this.g = new THREE.BufferGeometry(), i = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); g.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(n * 4), 2)); for (let k = 0; k < n - 1; k++) i.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2); g.setIndex(i); this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec2 aK; varying vec2 vK; void main(){ vK=aK; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }', fragmentShader: GLSL + 'varying vec2 vK; void main(){ float n=textureLod(uRuido,vec2(vK.x*.7+uT*.9,vK.y*.6),0.).g; float a=vK.x*vK.x*smoothstep(0.,.35,vK.y)*smoothstep(1.02,.90,vK.y)*(.35+1.1*n); gl_FragColor=vec4(mix(vec3(1.7,.30,.03),vec3(4.2,1.9,.45),vK.y*vK.x)*a,1.); }' })); this.m.frustumCulled = false; this.m.renderOrder = 6; this.m.visible = false; cenaTransp.add(this.m); }
-  poe(a, b, dt, on) { for (const q of this.L) q.t += dt; while (this.L.length && this.L[this.L.length - 1].t > .17) this.L.pop(); if (on) this.L.unshift({ a: a.clone(), b: b.clone(), t: 0 }); if (this.L.length > this.n) this.L.length = this.n; const v = this.L.length > 1; this.m.visible = v; if (!v) return; const p = this.g.attributes.position, k = this.g.attributes.aK; for (let i = 0; i < this.n; i++) { const q = this.L[min(i, this.L.length - 1)], w = i < this.L.length ? 1 - q.t / .17 : 0; p.setXYZ(i * 2, q.a.x, q.a.y, q.a.z); p.setXYZ(i * 2 + 1, q.b.x, q.b.y, q.b.z); k.setXY(i * 2, w, 0); k.setXY(i * 2 + 1, w, 1); } p.needsUpdate = k.needsUpdate = true; }
-  tira() { cenaTransp.remove(this.m); this.g.dispose(); this.m.material.dispose(); }
-}
+// ---------------------------------------------------------------- a roda de fogo do golpe pesado
 function rodaDeFogo() {
   const g = new THREE.PlaneGeometry(2, 2); g.rotateX(-PI / 2); const u = Object.assign({ uR: { value: 0 }, uK: { value: 0 } }, U), m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 vQ; void main(){ vQ=position.xz*5.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position*5.,1.); }', fragmentShader: GLSL + 'varying vec2 vQ; uniform float uR,uK; void main(){ float r=length(vQ), a=atan(vQ.y,vQ.x); float n=textureLod(uRuido,vec2(a*.9,r*.16-uT*.9),0.).r*.6+textureLod(uRuido,vec2(a*2.2,r*.4-uT*1.7),0.).g*.5; float b=smoothstep(.9,.0,abs(r-uR)/(.22+.5*n))+smoothstep(1.4,0.,uR-r)*step(r,uR)*.35*n; gl_FragColor=vec4(mix(vec3(1.9,.30,.03),vec3(4.8,2.0,.4),smoothstep(.4,1.,b))*b*uK*(.4+n),1.); }' })); m.frustumCulled = false; m.renderOrder = 4; m.visible = false; cenaTransp.add(m); return { m, u, t: -1, p: V3(), pegou: false };
 }
@@ -96,7 +93,7 @@ export class Duelo {
   /** errou: ofegante, com a guarda baixa. É a hora de golpear */
   *aberto(T) { this.est = 'aberto'; this.levou = 0; this.risca = 0; this.brasa = 0; this.mola = 0; this.wq = 0; this.som('feras', 'garganta', { v: .5, t: .82 }); yield* this.por(T, (k) => { this.olha = this.ang; this.giro = 2.2; this.move(k < .3 ? -.4 : 0); }); this.est = ''; if (this.levou) yield* this.empurrao(); }
   /** lâmina contra lâmina: quem atacou na hora certa desequilibra o Capitão */
-  *choque() { const p = _a.set((this.p.x + JOG.p.x) / 2, this.p.y + 1.35, (this.p.z + JOG.p.z) / 2).clone(); faiscas(p, 60, 1.2); this.som('ossos', 'ferro', { p, v: 1.5, t: 1.25 }); this.som('acoes', 'impacto', { p, v: .8, t: 1.7 }); CAM.tremor = max(CAM.tremor || 0, .5); JOG.v.x += sin(this.ang) * 2.2; JOG.v.z += cos(this.ang) * 2.2; this.dor = .9; this.lado = random() < .5 ? -1 : 1; this.wq = 0; this.risca = 0; this.brasa = 0; aviso(this.disse.choque ? 'Aparou! Ele está aberto.' : 'Você aparou o golpe dele! Ataque agora.'); this.disse.choque = 1; const a = this.ang; yield* this.por(.28, (k) => { this.quer.set(-sin(a), 0, -cos(a)).multiplyScalar(3.4 * (1 - k)); }); yield* this.aberto(1.9); }
+  *choque() { const p = _a.set((this.p.x + JOG.p.x) / 2, this.p.y + 1.35, (this.p.z + JOG.p.z) / 2).clone(); faiscas(p, 30, 1.2); if (!this.bateu_) bateAco(p, 1.4); this.bateu_ = false; this.som('ossos', 'ferro', { p, v: .8, t: 1.25 }); CAM.tremor = max(CAM.tremor || 0, .5); JOG.v.x += sin(this.ang) * 2.2; JOG.v.z += cos(this.ang) * 2.2; this.dor = .9; this.lado = random() < .5 ? -1 : 1; this.wq = 0; this.risca = 0; this.brasa = 0; aviso(this.disse.choque ? 'Aparou! Ele está aberto.' : 'Você aparou o golpe dele! Ataque agora.'); this.disse.choque = 1; const a = this.ang; yield* this.por(.28, (k) => { this.quer.set(-sin(a), 0, -cos(a)).multiplyScalar(3.4 * (1 - k)); }); yield* this.aberto(1.9); }
   /** estoura em brasas e afasta quem está colado nele */
   *empurrao() { yield* this.por(.20, (k) => { this.brasa = k; this.move(0); }); const p = _a.set(this.p.x, this.p.y + 1.2, this.p.z).clone(); faiscas(p, 50, 1.3); this.som('acoes', 'sopra', { v: 1.4, t: .55 }); if (this.d < 2.6 && this.pode()) { JOG.v.x += sin(this.ang) * 7.5; JOG.v.z += cos(this.ang) * 7.5; } this.brasa = 0; yield* this.por(.34, (k) => { this.olha = this.ang; this.move(-3.4 * (1 - k)); }); }
   /** perdeu chamas demais: recua, acende os pavios e volta pior */
@@ -107,7 +104,7 @@ export class Duelo {
   // ---------------------------------------------------------------- quem acerta quem
   /** o golpe dele pegou? devolve '', 'pegou' ou 'choque' (o pirata golpeou na mesma hora) */
   atinge(r, a, dano) {
-    if (this.d > r || abs(JOG.p.y - this.p.y) > 1.25 || abs(volta(this.ang - this.dir)) > a || !this.pode()) return ''; const A = JOG.acao, de = abs(volta(this.ang + PI - JOG.yaw)); if (A && A.golpe && de < 1.25 && CORTE[A.nome] && A.t > CORTE[A.nome][0] - .21 - .05 * this.quedas && A.t < CORTE[A.nome][0] + .11 + .03 * this.quedas) return 'choque'; this.bate(dano); return 'pegou';
+    if (this.d > r || abs(JOG.p.y - this.p.y) > 1.25 || abs(volta(this.ang - this.dir)) > a || !this.pode()) return ''; const A = JOG.acao, de = abs(volta(this.ang + PI - JOG.yaw)); if (A && A.golpe && de < 1.25 && CORTE[A.nome] && A.t > CORTE[A.nome][0] - .21 - .05 * this.quedas && A.t < CORTE[A.nome][0] + .11 + .03 * this.quedas) return 'choque'; const u = recebe({ p: this.p, tipo: dano > this.F.dano * 1.2 ? 'pesado' : 'corte', arma: true, lamina: [this.S.a, this.S.b] }); if (u === 'aparou' || u === 'choque') { this.bateu_ = true; return 'choque'; } if (u && u !== 'quebrou') return u; this.bate(u ? dano * .7 : dano); return 'pegou';
   }
   bate(q) { machuca(q * (1 - .15 * this.quedas), sin(this.ang) * .8, cos(this.ang) * .8, true); toca('acoes', 'impacto', { p: JOG.p, ref: 8, v: .7, t: 1.2 }); faiscas(_b.set(JOG.p.x, JOG.p.y + 1.1, JOG.p.z), 16, .8); this.acertos = (this.acertos || 0) + 1; if (this.acertos >= 3 && !this.disse.j2) { this.disse.j2 = 1; this.diz('j2'); } }
   /** levou: q é a força; de: 'espada', 'bala' ou 'polvora' */
@@ -119,7 +116,7 @@ export class Duelo {
   }
   /** fora de hora: ele bate a lâmina na sua. Insistir quebra a guarda */
   apara() {
-    const p = _a.set((this.p.x + JOG.p.x) / 2, this.p.y + 1.35, (this.p.z + JOG.p.z) / 2).clone(); faiscas(p, 24, .8); this.som('ossos', 'ferro', { p, v: 1.1, t: 1.35 }); JOG.v.x += sin(this.ang) * 2.6; JOG.v.z += cos(this.ang) * 2.6; this.uma('apara', 'Ele aparou. Espere a lâmina em brasa passar e golpeie quando ele baixar a guarda.'); if (this.est === '') { this.cl = 'defesa'; this.tc = .22; this.wc = .9; this.wq = 0; } if (--this.guardaV <= 0) { this.guardaV = 3 + this.fase; aviso('Você quebrou a guarda dele!'); this.dor = .8; this.risca = 0; this.it = this.aberto(1.3); } return true;
+    const p = _a.set((this.p.x + JOG.p.x) / 2, this.p.y + 1.35, (this.p.z + JOG.p.z) / 2).clone(); bateAco(p, .95); JOG.acao && JOG.acao.golpe && (JOG.acao.ritmo = .55); JOG.v.x += sin(this.ang) * 2.6; JOG.v.z += cos(this.ang) * 2.6; this.uma('apara', 'Ele aparou. Espere a lâmina em brasa passar e golpeie quando ele baixar a guarda.'); if (this.est === '') { this.cl = 'defesa'; this.tc = .22; this.wc = .9; this.wq = 0; } if (--this.guardaV <= 0) { this.guardaV = 3 + this.fase; aviso('Você quebrou a guarda dele!'); this.dor = .8; this.risca = 0; this.it = this.aberto(1.3); } return true;
   }
   /** uma chama se solta da barba e sobe para o farol; o calor dela anima o pirata */
   perde() {
