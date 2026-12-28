@@ -12,6 +12,7 @@ import { labareda } from './fogo.js';
 import { toca } from './som.js';
 import { avaria, sacode, machuca, estoura, LUTA } from './feras.js';
 import { FORCA } from './forca.js';
+import { PORAO, MERC, conta, cargaDe } from './porao.js';
 import { pirata, ganha, salvaPerfil } from './perfil.js';
 import { barulho } from './andar.js';
 const { sin, cos, min, max, abs, hypot, atan2, sqrt, PI, random, floor, sign, exp } = Math, cl = (v, a, b) => v < a ? a : v > b ? b : v, ss = (a, b, x) => { x = cl((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, sorte = (a, b) => a + random() * (b - a), volta = (a) => atan2(sin(a), cos(a)), sino = () => (random() + random() + random() - 1.5) * 1.15;
@@ -44,7 +45,7 @@ export function bateria(n, a, dt, { recarga = 9, alcance = 185, erro = 1, mudo =
 export function avisoDeCanhao(n, a) { const [s] = lado(n, a), c = n.F.canhoes.find((q) => q[0] === s); if (!c) return; const T = hypot(a.x - n.x, a.z - n.z) / 66, f = a.F.casco[1] + 20 + a.vel * T; tiro(n, c, a.x - ox() + sin(a.dir) * f, 0, a.z - oz() + cos(a.dir) * f); }
 
 // ---------------------------------------------------------------- acertos
-const lascas = (p, n, k = 1) => { for (let i = 0; i < n; i++) solta(AREIA, p.x, p.y, p.z, (random() - .5) * 9 * k, 1.5 + random() * 7 * k, (random() - .5) * 9 * k, 1.6, .06 + random() * .09, { cresce: .1, grav: 9, ar: .3, op: 1 }); };
+export const lascas = (p, n, k = 1) => { for (let i = 0; i < n; i++) solta(AREIA, p.x, p.y, p.z, (random() - .5) * 9 * k, 1.5 + random() * 7 * k, (random() - .5) * 9 * k, 1.6, .06 + random() * .09, { cresce: .1, grav: 9, ar: .3, op: 1 }); };
 /** a bala atravessou algum navio neste quadro? */
 BATE.push((b, de, ate) => {
   for (const n of FROTA) {
@@ -79,24 +80,32 @@ export function afunda(n, autor) {
 export function afundando(n, dt) {
   const t = n.t, g = n.g.position; n.vel *= exp(-dt * .35); n.navega(dt, n.dir, 0); n.tomba = n.lados * (.16 * ss(0, 5, t) + .78 * ss(5, 16, t)); n.afoc = n.proa * (.06 * ss(0, 4, t) + .52 * ss(5, 16, t)); n.fundo = 1.3 * ss(0, 6, t) + 48 * ss(6, 27, t) ** 1.35; if (t > 4) n.apaga = true; n.uni.uQueima.value = max(n.uni.uQueima.value, ss(0, 6, t));
   const F = n.F, s = sin(n.dir), c = cos(n.dir); if (t > 2 && t < 19 && (n.te = (n.te || 0) - dt) <= 0) { n.te = LEVE ? .22 : .11; const z = sorte(-.8, .8) * F.casco[1], a = sorte(-1, 1) * F.meia, x = g.x + a * c + z * s, y = g.z - a * s + z * c, w = alturaMar(x, y); if (n.d < 420) { carimba(x, y, 4.5, 3.6, random() * 6, .95); bolhas(x, w - .4, y, 5, .8); } for (let i = 0; i < 2; i++) solta(NEVOA, x, w + .2, y, (random() - .5) * 2.4, 2 + random() * 5, (random() - .5) * 2.4, 1.2, .7, { cresce: 1.3, grav: 6, ar: 1, op: .5 }); }
-  const P = [[1.2, .9, .8], [4.4, 1.1, .62], [8, 1.2, .55], [12, .9, .5]]; if (n.passos < P.length && t > P[n.passos][0]) { const q = P[n.passos++]; toca('feras', 'quebra', { p: g.clone(), ref: 60, v: q[1], t: q[2], longe: true }); if (n.passos === 3) { estoura(g.x, g.z, 1.3); largaCarga(n); } } if (t > 7 && !n.semGente) { n.semGente = true; } return t > 28;
+  const P = [[1.2, .9, .8], [4.4, 1.1, .62], [8, 1.2, .55], [12, .9, .5]]; if (n.passos < P.length && t > P[n.passos][0]) { const q = P[n.passos++]; toca('feras', 'quebra', { p: g.clone(), ref: 60, v: q[1], t: q[2], longe: true }); if (n.passos === 3) { estoura(g.x, g.z, 1.3); const s = n.saq; if (!s) largaCarga(n); else { const L = s.carga.slice(0, 5).map((_, i) => (i % 2 ? 'caixote' : 'barril')); if (!s.pago) L.push('bau'); if (L.length) largaCarga(n, L); } /* do navio saqueado só boia o que ficou nele */ } } if (t > 7 && !n.semGente) { n.semGente = true; } return t > 28;
 }
 
 // ---------------------------------------------------------------- carga boiando
-export const CARGA = []; const colhe = { n: 0, ouro: 0, t: 0 };
+export const CARGA = []; const colhe = { n: 0, ouro: 0, t: 0, L: {}, cheio: 0 }, zera = () => { colhe.n = colhe.ouro = colhe.t = colhe.cheio = 0; colhe.L = {}; };
 const TIPOS = { barril: { obj: 'barril', e: 1.25, y: -.30, deita: PI / 2, ouro: [8, 16] }, caixote: { obj: 'caixote1', e: 1.15, y: -.42, ouro: [12, 24] }, bau: { obj: 'bau', e: 1.35, y: -.22, tampa: 'bau_tampa', tp: [0, .42, -.27], ouro: [60, 110] } };
+/** a mercadoria que boia: o que o navio ainda tinha no porão, em barril ou em caixa (saca e lenha vão para o fundo) */
+const boia = (n) => { const s = n.saq, C = (s && s.carga ? [...s.carga] : cargaDe(n.tipo, n.id)).filter((k) => /^(barril|caixa)$/.test(MERC[k].u[0])); return (tipo) => { const u = tipo === 'barril' ? 'barril' : 'caixa', i = C.findIndex((k) => MERC[k].u[0] === u); return i >= 0 ? C.splice(i, 1)[0] : u === 'barril' ? (n.tipo === 'pesca' ? 'peixe' : 'rum') : 'acucar'; }; };
 /** joga carga na água em volta de um navio; L = lista de tipos */
 export function largaCarga(n, L) {
   const r = n.id === 'galeao' ? 1 : n.id === 'bergantim' ? .7 : .4, K = L || (n.tipo === 'pesca' ? ['barril', 'barril'] : ['barril', 'caixote', 'barril', ...(r > .5 ? ['caixote', 'barril'] : []), ...(r > .9 ? ['caixote'] : []), ...(n.tipo === 'cinzas' || n.tipo === 'marinha' || random() < .7 ? ['bau'] : [])]);
-  for (const tipo of K) { const T = TIPOS[tipo], a = random() * 2 * PI, d = L ? sorte(1, 1.5) * n.F.meia + 1.5 : sorte(2, 15), m = new THREE.Group(), o = OBJ[T.obj]; if (!o) continue; const k = new THREE.Mesh(o.geo[0], o.mat); sombreia(k, true, false, false); m.add(k); if (T.tampa && OBJ[T.tampa]) { const t = new THREE.Mesh(OBJ[T.tampa].geo[0], OBJ[T.tampa].mat); sombreia(t, true, false, false); if (T.tp) t.position.set(...T.tp); m.add(t); } m.scale.setScalar(T.e); m.rotation.order = 'YXZ'; cena.add(m);
-    const q = { tipo, T, m, x: n.x + sin(a) * d, z: n.z + cos(a) * d, vx: sin(a) * sorte(.3, 1.1), vz: cos(a) * sorte(.3, 1.1), ry: random() * 6.28, vr: sorte(-.25, .25), fase: random() * 9, y: L ? 3 : -5 - random() * 4, vy: L ? 1.5 : 0, t: 0, sobe: 0, ouro: Math.round(sorte(...T.ouro) * (n.tipo === 'cinzas' ? 1.6 : n.tipo === 'pesca' ? .7 : 1)), p: V3() }; q.a = poeAcaoLivre({ p: q.p, r: 2.1, txt: tipo === 'bau' ? 'Pegar o baú' : 'Pegar a carga', pode: () => !q.sobe && !JOG.aBordo, faz: () => { q.mao = true; q.sobe = .01; q.de = q.p.clone(); } }); CARGA.push(q); }
+  if (!L && n.saq) { const s = n.saq, c = s.carga.filter((k) => /^(barril|caixa)$/.test(MERC[k].u[0])).slice(0, 5).map((k) => (MERC[k].u[0] === 'barril' ? 'barril' : 'caixote')); K.splice(0, 99, ...c, ...(s.pago ? [] : ['bau'])); } /* navio já saqueado: só boia o que ficou nele */
+  const qual = boia(n); for (const tipo of K) { const k_ = tipo === 'bau' ? null : qual(tipo), T = TIPOS[tipo], a = random() * 2 * PI, d = L ? sorte(1, 1.5) * n.F.meia + 1.5 : sorte(2, 15), m = new THREE.Group(), o = OBJ[T.obj]; if (!o) continue; const k = new THREE.Mesh(o.geo[0], o.mat); sombreia(k, true, false, false); m.add(k); if (T.tampa && OBJ[T.tampa]) { const t = new THREE.Mesh(OBJ[T.tampa].geo[0], OBJ[T.tampa].mat); sombreia(t, true, false, false); if (T.tp) t.position.set(...T.tp); m.add(t); } m.scale.setScalar(T.e); m.rotation.order = 'YXZ'; cena.add(m);
+    const q = { tipo, T, m, k: k_, x: n.x + sin(a) * d, z: n.z + cos(a) * d, vx: sin(a) * sorte(.3, 1.1), vz: cos(a) * sorte(.3, 1.1), ry: random() * 6.28, vr: sorte(-.25, .25), fase: random() * 9, y: L ? 3 : -5 - random() * 4, vy: L ? 1.5 : 0, t: 0, sobe: 0, ouro: Math.round(sorte(...T.ouro) * (n.tipo === 'cinzas' ? 1.6 : n.tipo === 'pesca' ? .7 : 1)), p: V3() }; q.a = poeAcaoLivre({ p: q.p, r: 2.1, txt: k_ ? `Pegar ${tipo === 'barril' ? 'o barril' : 'a caixa'} de ${MERC[k_].n.toLowerCase()}` : 'Pegar o baú', pode: () => !q.sobe && !JOG.aBordo, faz: () => { q.mao = true; q.sobe = .01; q.de = q.p.clone(); } }); CARGA.push(q); }
 }
-function pega(q) { ganha(pirata(), q.ouro); colhe.n++; colhe.ouro += q.ouro; colhe.t = 1.1; JOG.som('moedas'); solto(q); }
+function pega(q) {
+  colhe.n++; colhe.t = 1.1; if (q.k && PORAO.poe(q.k)) { colhe.L[q.k] = (colhe.L[q.k] || 0) + 1; JOG.som('carga', q.p, MERC[q.k].c); } else { const o = q.k ? max(1, Math.round(MERC[q.k].v * .4)) : q.ouro; if (q.k) colhe.cheio++; ganha(pirata(), o); colhe.ouro += o; JOG.som('moedas'); } solto(q); }
+/** o que veio do mar: barris e caixas vão para o porão, os baús viram moedas */
+function contaCarga() {
+  const L = Object.entries(colhe.L).map(([k, n]) => conta(k, n)), o = colhe.ouro ? `${colhe.ouro} moedas de ouro` : ''; if (colhe.cheio) return `O porão está cheio. ${L.length ? `Couberam ${L.join(', ')}. ` : ''}Do resto, só deu para salvar ${o}.`;
+  if (o) L.push(o); return `${colhe.n > 1 || JOG.aBordo ? 'Veio do mar' : 'Você pegou'}: ${L.length > 1 ? L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1] : L[0]}.`; }
 function solto(q) { cena.remove(q.m); tiraAcao(q.a); const i = CARGA.indexOf(q); if (i >= 0) CARGA.splice(i, 1); }
 /** distância do ponto (mundo) até o casco do jogador */
 const doCasco = (x, z) => { const s = sin(NAVIO.dir), c = cos(NAVIO.dir), dx = x - EU.x, dz = z - EU.z, b = dx * s + dz * c, a = dx * c - dz * s, F = EU.F, q = cl(b, F.casco[0], F.casco[1]); return [hypot(max(0, abs(a) - F.meia), b - q), sign(a) || 1, q]; };
 function carga(dt, joga) {
-  if (colhe.t > 0 && (colhe.t -= dt) <= 0) { aviso(colhe.n > 1 ? `Carga a bordo: +${colhe.ouro} moedas de ouro.` : `Você pegou a carga: +${colhe.ouro} moedas de ouro.`); colhe.n = colhe.ouro = 0; salvaPerfil(); }
+  if (colhe.t > 0 && (colhe.t -= dt) <= 0) { aviso(contaCarga()); zera(); salvaPerfil(); }
   for (let i = CARGA.length - 1; i >= 0; i--) { const q = CARGA[i], T = q.T; q.t += dt; const x = q.x - ox(), z = q.z - oz(), d = hypot(x - JOG.p.x, z - JOG.p.z); if ((q.t > 260 && d > 90) || d > 1500) { solto(q); continue; }
     if (q.sobe) { q.sobe = min(1, q.sobe + dt * (q.mao ? 2.2 : .75)); const u = q.sobe; if (q.mao) _p.copy(JOG.p).setY(JOG.p.y + 1.1); else { _p.set(q.s * (EU.F.meia - 1.2), NAVIO.f.ao + 1.0, q.b).applyMatrix4(NAVIO.g.matrixWorld); } q.m.position.lerpVectors(q.de, _p, u * u * (3 - 2 * u)); q.m.position.y += sin(u * PI) * (q.mao ? .3 : 2.6); q.m.rotation.y += dt * 1.4; if (q.mao) q.m.scale.setScalar(T.e * (1 - u * .7)); if (u >= 1) pega(q); continue; }
     q.vx *= exp(-dt * .5); q.vz *= exp(-dt * .5); const w = U.uVento.value; q.x += (q.vx + w.x * w.z * .10) * dt; q.z += (q.vz + w.y * w.z * .10) * dt; q.ry += q.vr * dt * .5; if (d < 420) { const a = alturaMar(x, z) + T.y; if (q.y > a + .4) { q.vy -= 9.8 * dt; q.y += q.vy * dt; if (q.y <= a + .4) { respingo(x, a + .3, z, 1.8); carimba(x, z, 2, 2, 0, .8); toca('agua', 'respingo', { p: { x, y: a, z }, ref: 12, v: .8 }); q.vy = 0; } } else q.y += (a - q.y) * min(1, dt * (q.t < 5 ? 1.5 : 4)); const t = U.uT.value + q.fase; q.m.rotation.set(sin(t * 1.1) * .16 + (T.deita || 0), q.ry, sin(t * .83 + 1) * .20); } q.m.position.set(x, q.y, z); q.m.visible = d < 520; q.p.set(x, q.y + .3, z);
@@ -124,10 +133,10 @@ function encosta(a, b, dt) { // a pode ser o jogador (EU)
 // ---------------------------------------------------------------- a cada quadro
 export function atualizaBatalha(dt, joga) {
   for (const q of CLAR) if (q.t > 0) q.t = max(0, q.t - dt * 6); for (const n of FROTA) arde(n, dt); chamas(); carga(dt, joga); tGrito -= dt;
-  for (let i = 0; i < FROTA.length; i++) { const n = FROTA[i]; if (n.est === 'afunda' && n.t > 6) continue; if (NAVIO.id && !NAVIO.atracado && !NAVIO.manobra) encosta(EU, n, dt); for (let j = i + 1; j < FROTA.length; j++) if (!(FROTA[j].est === 'afunda' && FROTA[j].t > 6)) encosta(n, FROTA[j], dt); }
+  for (let i = 0; i < FROTA.length; i++) { const n = FROTA[i]; if (n.est === 'afunda' && n.t > 6) continue; if (NAVIO.id && !NAVIO.atracado && !NAVIO.manobra && !n.amarrado) encosta(EU, n, dt); for (let j = i + 1; j < FROTA.length; j++) if (!(FROTA[j].est === 'afunda' && FROTA[j].t > 6)) encosta(n, FROTA[j], dt); }
 }
 /** some com tudo (fim da viagem, troca de lugar) */
-export function limpaBatalha() { while (CARGA.length) solto(CARGA[0]); colhe.n = colhe.ouro = colhe.t = 0; for (const q of CLAR) q.t = 0; if (CH) for (const f of CH) f.m.visible = false; }
+export function limpaBatalha() { while (CARGA.length) solto(CARGA[0]); zera(); for (const q of CLAR) q.t = 0; if (CH) for (const f of CH) f.m.visible = false; }
 /** apaga o fogo de um navio que saiu do mar */
 export function apagaFogo(n) { if (n.fogo) { tiraLuz(n.fogo); n.fogo = null; } }
 /** onde mirar para acertar um navio que anda: já com a distância que ele percorre enquanto a bala voa */

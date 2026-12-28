@@ -10,7 +10,7 @@ const { sin, cos, abs, max, min, sqrt, PI, random } = Math, HP = PI / 2;
 let D = null; const G = {}, bytes = (s, K) => new K(cru(s).buffer);
 export async function carregaMarujos() { const j = await dados('marujada'); D = {}; for (const k in j) { const q = j[k]; D[k] = { p: bytes(q.p, Int16Array), n: bytes(q.n, Int8Array), c: bytes(q.c, Uint8Array), i: bytes(q.i, Uint16Array) }; } }
 /** onde fica cada um: [pose, x, altura do chão, z, para onde olha] */
-const LUGAR = {
+export const LUGAR = {
   galeao: [['leme', 0, 7.38, -12.82, 0], ['acena', -2.7, 7.40, -11.2, -1.2], ['borda', 4.70, 3.87, 4.1, HP], ['borda2', -4.70, 3.87, 4.5, -HP], ['borda2', 3.90, 6.53, -5.6, HP], ['borda', -3.90, 6.53, -5.6, -HP], ['parado', 1.15, 6.08, 13.5, .2], ['cruza', -1.5, 6.50, -4.9, -.4], ['parado2', 1.6, 3.87, .4, -.5], ['parado', -2.9, 3.87, 8.2, -1.9], ['parado2', 2.9, 3.87, 7.2, 1.7]],
   bergantim: [['leme', 0, 4.56, -3.59, 0], ['cruza', -1.3, 4.55, -3.9, -.6], ['borda', 2.52, 2.90, 3.3, HP], ['borda2', -2.52, 2.78, 4.9, -HP], ['parado', .6, 4.22, 8.5, .1], ['acena', -.7, 2.93, 1.9, -1.0], ['parado2', 1.1, 2.90, 5.6, 1.4]],
   chalupa: [['leme', 0, 3.90, -7.11, 0], ['parado2', -.6, 3.80, 5.1, .1], ['cruza', 1.0, 2.23, .9, 1.4]],
@@ -26,7 +26,7 @@ function monta(id) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('cor', new THREE.BufferAttribute(C, 4, true)); g.setAttribute('pe', new THREE.BufferAttribute(E, 4)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); g.boundingSphere.radius += 8; return G[id] = { g, Q };
 }
 /** farda de cada tipo de navio: casaca, calção e meias; null = cada um com a sua roupa */
-const FARDA = { marinha: ['#1d376b', '#d6cdb4', '#cfc8b6'], cinzas: ['#26232a', '#34201a', '#1b191c'], mercante: null, pesca: null };
+export const FARDA = { marinha: ['#1d376b', '#d6cdb4', '#cfc8b6'], cinzas: ['#26232a', '#34201a', '#1b191c'], mercante: null, pesca: null };
 function material(u) {
   const m = new THREE.MeshStandardMaterial({ roughness: .86, metalness: 0, side: THREE.DoubleSide }); remenda(m, 'marujos', (s) => { Object.assign(s.uniforms, u, { uT: U.uT });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 cor,pe; uniform vec4 uRo; uniform vec3 uRo1,uRo2; uniform float uPula,uT; varying vec3 vCorM;\n').replace('#include <begin_vertex>', `#include <begin_vertex>

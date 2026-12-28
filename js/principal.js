@@ -1,7 +1,7 @@
 // Começo de tudo: abre a cabine do capitão (o menu), prepara a viagem no navio escolhido e roda o jogo quadro a quadro.
 import { THREE, U, R, Q, NIVEL, PARAM, cena, cenaAgua, cenaTransp, camera, textura, atualizaSol, antecipa, CHEGOU, progresso as rede, MAGRO, faxina, sobeMalhas, pesado, conta as quedas, tela } from './nucleo.js';
 import { ARQ } from './pesos.js';
-import { carregaMundo, chao, leitor, LUGAR, MAR, PRINCIPAL } from './mundo.js';
+import { carregaMundo, chao, leitor, LUGAR, PRINCIPAL } from './mundo.js';
 import { carregaCeu, atualizaCeu, defineHora, HORA } from './ceu.js';
 import { carregaIlha } from './ilha.js';
 import { tamanho, desenha, T } from './pos.js';
@@ -12,14 +12,14 @@ import { OBJ, carregaObjetos, atualizaObjetos } from './objetos.js';
 import { montaCenario } from './cenario.js';
 import { criaCachoeira, atualizaCachoeira } from './cachoeira.js';
 import { carregaVila, montaVila, VILA, naVila, poePeca } from './vila.js';
-import { carregaCidade, naCidade, montaCidade, atualizaCidade } from './cidade.js';
+import { carregaCidade, montaCidade, atualizaCidade } from './cidade.js';
 import { atualizaMontes } from './monte.js';
 import { atualizaObra } from './obras.js';
 import { carregaFarois, poeFarol, criaLuzesDoMar, atualizaFarois, acesos, FAROIS } from './farois.js';
 import { atualizaLuzes } from './luzes.js';
 import { atualizaFogo } from './fogo.js';
 import { criaBichos, atualizaBichos, ligaBichos, carregaCriacao, montaCriacao } from './bichos.js';
-import { carregaAgua, atualizaAgua, alturaMar, MARE } from './agua.js';
+import { carregaAgua, atualizaAgua, alturaMar } from './agua.js';
 import { carregaFundo, criaFundo, atualizaFundo, fundoDeCasa, usaFundo } from './fundo.js';
 import { carregaNavio, criaNavio, tiraNavio, atualizaNavio, guardaAnterior, aoPorto, NAVIO } from './navio.js';
 import { FICHAS } from './estaleiro.js';
@@ -36,6 +36,8 @@ import { criaAcoes, acoesNavio, tiraAcoesNavio, atualizaAcoes, depois, guardaTud
 import { novoLugar, trabalha, RITMO } from './ilhas.js';
 import { carregaMapa, iniciaMapa, atualizaMapa, viaja, navioAqui, noMundo, ILHAS, esquece } from './mapa.js';
 import { atualizaBaus } from './tesouro.js';
+import { atualizaMoedas, carregaMoedas, montaMoedas } from './moedas.js';
+import { atualizaMapaDoTesouro } from './comercio.js';
 import { jaEstou } from './rumo.js';
 import { leComandos, CTL, prendeCursor, soltaCursor } from './controles.js';
 import { troca, desfaz, guardaModelo, modeloGuardado, buscaModelo } from './troca.js';
@@ -55,6 +57,8 @@ import { criaComandos } from './comandos.js';
 import { contaFeitos, guardaFeitos } from './feitos.js';
 import { carregaFrota, atualizaFrota, enche, tiraFrota, TRAFEGO, bandeiraDe } from './frota.js';
 import { atualizaMarinha, limpaMarinha } from './marinha.js';
+import { atualizaAbordagem, guardaAbordagem, soltaArpeus } from './abordagem.js';
+import { atualizaSaque, limpaSaque, SAQUE } from './saque.js';
 import './vigia.js';
 import './nove.js';
 import { atualizaFeixe } from './farol9.js';
@@ -70,7 +74,7 @@ import { carregaPovo, atualizaPovo, pessoaEm } from './povo.js';
 import { criaVendedores } from './vendedores.js';
 import { maisMovimentos } from './pirata.js';
 import { carregaMultidao } from './multidao.js';
-import { CID, carregaCidadaos, montaCidadaos, atualizaCidadaos } from './cidadaos.js';
+import { carregaCidadaos, montaCidadaos, atualizaCidadaos } from './cidadaos.js';
 import { atualizaLegendas } from './legenda.js';
 import './conversas.js';
 import './vozescidade.js';
@@ -82,12 +86,12 @@ import { PALCO } from './luta.js';
 import './caes.js';
 import { montaOficina, criaBento } from './oficina.js';
 import { comeDaSacola, naSacola, cheia } from './comida.js';
-import { PAPO } from './papo.js';
+import './papo.js';
 import { CENA } from './cena.js';
 import { quadroMissao } from './missao.js';
 import { atualizaExplosoes } from './explode.js';
 import { atualizaBordada } from './bordada.js';
-import { carregaConves, criaTripulacao, tiraTripulacao, atualizaTripulacao, ordens, TRIP } from './tripulacao.js';
+import { carregaConves, criaTripulacao, tiraTripulacao, atualizaTripulacao, ordens } from './tripulacao.js';
 { const fora = Q.nome === 'leve' ? 'modelos/cidade.json' : 'modelos/cidade_leve.json'; ARQ.mundo = ARQ.mundo.filter((q) => q[0] !== fora); } // cada qualidade baixa só a sua cidade
 /** os sons que vêm antes de jogar; as vozes da cidade, os músicos e os trovões só baixam quando fazem falta */ const SOM_CEDO = ARQ.som.filter((q) => !/taverna|pirata|cidade|musicos|tormenta|gente\d/.test(q[0]));
 VD.ev = somPirata; ligaBichos({ JOG, NAVIO, cria, bota, zera, fecha, naVila, poePeca, poeAcao, aviso, VIDA, age });
@@ -105,9 +109,9 @@ let t0 = 0;
 /** está valendo: ninguém no menu nem no meio de uma cena */
 const JOGA = () => ESTADO.jogador && UI.jogando && !UI.menu && !CENA.on;
 function passo(dt, n, mudo) {
-  atualizaMapa(dt, ESTADO.jogador ? JOG.p : camera.position); U.uT.value = t0 += dt; atualizaTempo(dt); camera.getWorldDirection(dir); dir.y = 0; dir.normalize(); camera.updateMatrixWorld(); atualizaMata(n < 3); atualizaObjetos(camera.position); atualizaCidade(camera.position); atualizaMontes(camera.position); atualizaAgua(dt); guardaAnterior(); atualizaNavio(dt); atualizaPerigo(dt, JOGA()); atualizaFrota(dt, ESTADO.jogador ? JOG.p : camera.position, JOGA()); atualizaMarinha(dt, JOGA());
+  atualizaMapa(dt, ESTADO.jogador ? JOG.p : camera.position); U.uT.value = t0 += dt; atualizaTempo(dt); camera.getWorldDirection(dir); dir.y = 0; dir.normalize(); camera.updateMatrixWorld(); atualizaMata(n < 3); atualizaObjetos(camera.position); atualizaCidade(camera.position); atualizaMontes(camera.position); atualizaAgua(dt); guardaAnterior(); guardaAbordagem(); atualizaNavio(dt); atualizaPerigo(dt, JOGA()); atualizaFrota(dt, ESTADO.jogador ? JOG.p : camera.position, JOGA()); atualizaMarinha(dt, JOGA()); atualizaAbordagem(dt, JOGA());
   if (ESTADO.jogador) { atualizaAcoes(dt); atualizaJogador(dt); depois(); depoisPunhos(dt); if (ESTADO.camera) atualizaCamera(dt); else PIR.prim.value = 0; camera.getWorldDirection(dir); dir.y = 0; dir.normalize(); camera.updateMatrixWorld(); }
-  atualizaObra(dt); atualizaExplosoes(dt); atualizaLuzes(U.uT.value); atualizaFogo(); atualizaCachoeira(dt); atualizaFarois(dt); atualizaFeixe(dt); atualizaQueima(dt, JOGA(), LUGAR.aqui); atualizaBichos(dt, ESTADO.jogador ? JOG.p : camera.position); atualizaFundo(dt, camera.position); atualizaBaus(dt); atualizaFeras(dt, JOGA()); atualizaFauna(dt, JOGA(), lutando()); atualizaKraken(dt, JOGA()); atualizaSereia(dt, JOGA()); atualizaEsqueletos(dt, JOGA()); atualizaTripulacao(dt); atualizaBordada(dt); atualizaPovo(dt); atualizaCidadaos(dt); atualizaLegendas(dt); atualizaParticulas(dt, alturaMar); if (ESTADO.jogador && ESTADO.camera && CAM.sol) atualizaSol(CAM.sol, ZERO); else atualizaSol(camera.position, dir); atualizaChuva(dt, dir); if (!mudo) { const some = SALAS.fechado ? [LUGAR.aqui && LUGAR.aqui.g, cenaAgua].filter((o) => o && o.visible) : []; for (const o of some) o.visible = false; desenha(); for (const o of some) o.visible = true; }
+  atualizaObra(dt); atualizaExplosoes(dt); atualizaLuzes(U.uT.value); atualizaFogo(); atualizaCachoeira(dt); atualizaFarois(dt); atualizaFeixe(dt); atualizaQueima(dt, JOGA(), LUGAR.aqui); atualizaBichos(dt, ESTADO.jogador ? JOG.p : camera.position); atualizaFundo(dt, camera.position); atualizaBaus(dt); atualizaMoedas(dt, JOGA()); atualizaMapaDoTesouro(dt, JOGA()); atualizaFeras(dt, JOGA()); atualizaFauna(dt, JOGA(), lutando()); atualizaKraken(dt, JOGA()); atualizaSereia(dt, JOGA()); atualizaEsqueletos(dt, JOGA()); atualizaTripulacao(dt); atualizaBordada(dt); atualizaPovo(dt); atualizaCidadaos(dt); atualizaSaque(dt, JOGA()); atualizaLegendas(dt); atualizaParticulas(dt, alturaMar); if (ESTADO.jogador && ESTADO.camera && CAM.sol) atualizaSol(CAM.sol, ZERO); else atualizaSol(camera.position, dir); atualizaChuva(dt, dir); if (!mudo) { const some = SALAS.fechado ? [LUGAR.aqui && LUGAR.aqui.g, cenaAgua].filter((o) => o && o.visible) : []; for (const o of some) o.visible = false; desenha(); for (const o of some) o.visible = true; }
 }
 
 // ---------------------------------------------------------------- começo da viagem: a câmera sai da mesma vista da tela de carregamento e voa até o pirata
@@ -148,12 +152,12 @@ const FX = (n, i) => { if (window.ETAPAS) window.ETAPAS.push([Math.round(perform
 async function montaIlha() {
   const povo = carregaPovo(), gente = Promise.all([pegaCorpo(), povo]).then(() => Promise.all([carregaMultidao(), maisMovimentos(), carregaCidadaos()]));
   let ilha, n = 0; const mais = (p) => p.then((v) => { n++; diz(TETO_REDE + n * .0145); return v; }), l = LUGAR.monta = novoLugar({ i: 0, n: 'Ilha da Brasa', m: 'principal' }, { casa: true }); l.g.visible = true; U.uRuido.value = await textura('ruido.webp', { aniso: 1 });
-  await Promise.all([mais(carregaMapa()), mais(MAGRO ? carregaMundo() : Promise.all([carregaMundo(), carregaCidade()])), mais(carregaCeu()), mais(carregaIlha().then((i) => { ilha = i; })), mais(carregaPlantas()), mais(carregaObjetos().then(carregaVila)), mais(carregaAgua()), mais(carregaFauna()), mais(Promise.all([carregaBichos(), carregaCriacao()])), mais(carregaFundo()), mais(carregaFarois()), pegaCorpo(), mais(povo), carregaConves(), mais(carregaFrota())]); await gente; if (MAGRO) { FX('dados', await faxina()); await carregaCidade(); }
+  await Promise.all([mais(carregaMapa()), mais(MAGRO ? carregaMundo() : Promise.all([carregaMundo(), carregaCidade()])), mais(carregaCeu()), mais(carregaIlha().then((i) => { ilha = i; })), mais(carregaPlantas()), mais(carregaObjetos().then(carregaVila)), mais(carregaAgua()), mais(carregaFauna()), mais(Promise.all([carregaBichos(), carregaCriacao()])), mais(carregaFundo()), mais(carregaFarois()), pegaCorpo(), mais(povo), carregaConves(), carregaMoedas(), mais(carregaFrota())]); await gente; if (MAGRO) { FX('dados', await faxina()); await carregaCidade(); }
   LUGAR.monta = l; l.mapa = PRINCIPAL; usaSolidos(l.solidos, l.troncos); junta(ilha.penhascos, null, 1); diz(.77, 'Plantando os coqueiros'); await respira(); l.solidos[0] = ergue(); planta(); diz(.80, 'Montando o acampamento'); await respira(); montaCenario(); montaVila(l); await enxuga('vila', false); montaCidade(l, bandeiraDe); montaOficina(l); montaCriacao(l); criaCachoeira(); poeFarol(l); poeSereia(l); poeEsqueleto(73, 9); poeEsqueleto(101.5, 31, { careca: true, farol: 0 }); criaLuzesDoMar(); diz(.82); await respira(); await enxuga('cidade', false);
-  criaBichos(); criaFauna(); criaFundo(); criaParticulas(); l.solidos[0] = ergue(); partes.length = 0; criaAcoes(); criaVendedores(l); criaBento(l); montaCidadaos(l); for (const e of especies) if (e.lista.length) l.plantas.set(e.nome, e.lista); diz(.83, 'Espalhando as ilhas pelo mar'); await respira();
+  criaBichos(); criaFauna(); criaFundo(); criaParticulas(); l.solidos[0] = ergue(); partes.length = 0; criaAcoes(); criaVendedores(l); criaBento(l); montaCidadaos(l); montaMoedas(l); for (const e of especies) if (e.lista.length) l.plantas.set(e.nome, e.lista); diz(.83, 'Espalhando as ilhas pelo mar'); await respira();
   fundoDeCasa(l, leitor(PRINCIPAL)); usaFundo(l); usaPlantas(l.plantas, l.capim); LUGAR.aqui = l; LUGAR.monta = null; l.pronto = true; iniciaMapa(l); montado = true; await enxuga('ilha');
 }
-async function montaNavio(id, pacote) { if (NAVIO.id === id) return; const p = await pacote; tiraAcoesNavio(); tiraTripulacao(); tiraNavio(); JOG.corpo = null; await respira(); criaNavio(p); acoesNavio(); criaTripulacao(); await enxuga('navio'); }
+async function montaNavio(id, pacote) { if (NAVIO.id === id) return; const p = await pacote; largaAbordo(); tiraAcoesNavio(); tiraTripulacao(); tiraNavio(); JOG.corpo = null; await respira(); criaNavio(p); acoesNavio(); criaTripulacao(); await enxuga('navio'); }
 async function aquece() { // prepara os efeitos antes de mostrar, para o jogo não travar no começo
   R.setRenderTarget(T.cena); let ok = false; const t = performance.now(); (async () => { while (!ok) { await espera(120); if (!ok) diz(.90 + .085 * (1 - Math.exp(-(performance.now() - t) / 7000))); } })();
   try { await Promise.race([Promise.all([R.compileAsync(cena, camera), R.compileAsync(cenaAgua, camera), R.compileAsync(cenaTransp, camera)]), espera(25000)]); } catch (e) { erros.push(String(e)); } ok = true;
@@ -165,10 +169,13 @@ const cortina = async (fn, t = '') => { el('cortina-txt').textContent = t; H.cla
 function noConves() { const N = NAVIO, q = N.rodaPos.clone(); q.x += .75; q.z += .35; N.g.updateMatrixWorld(true); N.g.localToWorld(q); JOG.modo = 'chao'; CAM.alvo = null; coloca(q.x, q.z, N.dir, q.y + .35); CAM.yaw = N.dir + .5; CAM.pitch = .16; }
 /** leva o navio e o pirata para a ilha i, com a cortina fechada */
 // o que o mar faz com quem perde: o pirata acorda no convés (ou na areia do porto); o navio avariado é rebocado para o cais
+SAQUE.noConves = noConves;
 FERA.desmaia = async () => { if (ocupado) return; { const v = LUGAR.aqui && LUGAR.aqui.obra && LUGAR.aqui.obra.v; if (v && v.acorda) { ocupado = true; CTL.ligado = false; let ok = false; try { await cortina(async () => { guardaTudo(); JOG.corpo = null; ok = v.acorda(); if (ok) for (let i = 0; i < 4; i++) passo(1 / 60, 0, true); }, 'A chama não deixou você dormir'); } finally { ocupado = false; CTL.ligado = true; } if (ok) { aviso('Respire fundo e tente outra vez.'); return; } } } const N = NAVIO, perto = !N.atracado && Math.hypot(JOG.p.x - N.x, JOG.p.z - N.z) < 400; if (perto) { ocupado = true; CTL.ligado = false; try { await cortina(async () => { guardaTudo(); JOG.modo = 'chao'; JOG.corpo = null; JOG.v.set(0, 0, 0); const y = N.f.ao || 3; coloca(N.x, N.z, N.dir, N.y + y + 1.2); CAM.yaw = N.dir; for (let i = 0; i < 4; i++) passo(1 / 60, 0, true); }, 'O mar te devolveu ao convés'); } finally { ocupado = false; CTL.ligado = true; } aviso('Cuidado com os tubarões: eles rondam as ilhas.'); } else { await levaPara(0, () => { aoPorto(); JOG.modo = 'chao'; CAM.alvo = null; coloca(...CHEGADA.p, CHEGADA.yaw); CAM.yaw = CHEGADA.cam; }); aviso('A maré te devolveu à areia. Cuidado com os tubarões!'); } };
 PALCO.cortina = async (fn, t) => { if (ocupado) return fn(); ocupado = true; CTL.ligado = false; try { await cortina(async () => { await fn(); for (let i = 0; i < 4; i++) passo(1 / 60, 0, true); }, t); } finally { ocupado = false; CTL.ligado = true; } };
 FERA.naufraga = async (q) => { await levaPara(0, () => { aoPorto(); Object.assign(NAVIO, { vb: 0, va: 0, vy: 0, bal: 0, arf: 0 }); JOG.modo = 'chao'; CAM.alvo = null; coloca(...CHEGADA.p, CHEGADA.yaw); CAM.yaw = CHEGADA.cam; }); aviso(`O casco não aguentou! Rebocaram você até o porto${q ? ` e o conserto custou ${q} moedas` : ''}.`); };
-async function levaPara(i, quem) { if (ocupado) return; ocupado = true; CTL.ligado = false; CTL.esquece(); try { await cortina(async () => { guardaTudo(); limpaAvisos(); await viaja(i); navioAqui(); limpaMarinha(); tiraPerigo(); enche(NAVIO); JOG.corpo = null; JOG.p.set(NAVIO.x, 3, NAVIO.z); passo(1 / 60, 0, true); quem(); jaEstou(-1); tamanho(true); }, i ? 'Rumo a ' + ILHAS[i].n : 'De volta à Ilha da Brasa'); } catch (e) { erros.push(String(e && e.stack || e)); aviso('O mar não deixou chegar lá agora. Tente de novo daqui a pouco.'); } finally { ocupado = false; calma = 4; if (UI.menu) retoma(); else CTL.ligado = true; } }
+/** corta as cordas e tira a gente da abordagem, na hora */
+const largaAbordo = () => { soltaArpeus(true); limpaSaque(); };
+async function levaPara(i, quem) { if (ocupado) return; ocupado = true; CTL.ligado = false; CTL.esquece(); try { await cortina(async () => { largaAbordo(); guardaTudo(); limpaAvisos(); await viaja(i); navioAqui(); limpaMarinha(); tiraPerigo(); enche(NAVIO); JOG.corpo = null; JOG.p.set(NAVIO.x, 3, NAVIO.z); passo(1 / 60, 0, true); quem(); jaEstou(-1); tamanho(true); }, i ? 'Rumo a ' + ILHAS[i].n : 'De volta à Ilha da Brasa'); } catch (e) { erros.push(String(e && e.stack || e)); aviso('O mar não deixou chegar lá agora. Tente de novo daqui a pouco.'); } finally { ocupado = false; calma = 4; if (UI.menu) retoma(); else CTL.ligado = true; } }
 /** a tripulação busca de bote quem ficou longe do navio */
 async function busca(longe) { if (ocupado) return; ocupado = true; CTL.ligado = false; CTL.esquece(); try { await cortina(async () => { guardaTudo(); if (JOG.p.distanceTo(NAVIO.g.position) > 1500) navioAqui(); passo(1 / 60, 0, true); noConves(); }); aviso(longe === true ? 'Era longe demais para nadar: a tripulação buscou você de bote.' : 'A tripulação buscou você de bote.'); } finally { ocupado = false; CTL.ligado = true; } }
 ACAO.recolhe = busca;
@@ -200,7 +207,7 @@ let perdeu = false; tela.addEventListener('webglcontextlost', () => {
 });
 function pausa() { if (!UI.jogando || UI.menu || ocupado) return; if (!el('gestos').hidden) { fechaGestos(); prendeCursor(); return; } UI.menu = true; CTL.ligado = false; CTL.esquece(); soltaCursor(); guardaFeitos(); guardaMundo(); abrePausa(); }
 function retoma() { fechaTudo(); UI.menu = false; CTL.ligado = true; CTL.esquece(); prendeCursor(); }
-async function sai() { if (ocupado) return; guardaMundo(); if (MAGRO) { guardaFeitos(); recarrega({ v: 2, onde: 'casa' }); return; } ocupado = true; try { guardaFeitos(); await cortina(async () => { UI.jogando = UI.menu = false; CTL.ligado = false; el('hud').hidden = true; soltaCursor(); limpaAvisos(); guardaTudo(); limpaMarinha(); tiraPerigo(); tiraFrota(); tiraFeras(); tiraFauna(); tiraKraken(); tiraSereia(); tiraEsqueletos(); MENU.viagem = NAVIO.id; MENU.pode = true; MENU.fase = 'casa'; await pegaCasa(); await acordaCabine(); direto(); voltaPirata(); voltaCasa(); }); } finally { ocupado = false; } }
+async function sai() { if (ocupado) return; guardaMundo(); if (MAGRO) { guardaFeitos(); recarrega({ v: 2, onde: 'casa' }); return; } ocupado = true; try { guardaFeitos(); await cortina(async () => { UI.jogando = UI.menu = false; CTL.ligado = false; el('hud').hidden = true; soltaCursor(); limpaAvisos(); guardaTudo(); largaAbordo(); limpaMarinha(); tiraPerigo(); tiraFrota(); tiraFeras(); tiraFauna(); tiraKraken(); tiraSereia(); tiraEsqueletos(); MENU.viagem = NAVIO.id; MENU.pode = true; MENU.fase = 'casa'; await pegaCasa(); await acordaCabine(); direto(); voltaPirata(); voltaCasa(); }); } finally { ocupado = false; } }
 
 // ---------------------------------------------------------------- o que o menu pede
 CAM.vista = [1, 2, 3, 4, 5].includes(OPC.cam) ? OPC.cam : 3; const aplica = () => { CTL.sens = OPC.sens / 100; CTL.inverte = OPC.inv; }, telaCheia = () => { const d = document; try { if (d.fullscreenElement) d.exitFullscreen(); else { const p = H.requestFullscreen && H.requestFullscreen({ navigationUI: 'hide' }); if (p && p.catch) p.catch(() => recado('O navegador não deixou usar a tela cheia.')); } } catch (e) {} };
@@ -220,8 +227,10 @@ let adiantou = false; async function adianta() { if (adiantou || (navigator.conn
 async function modeloMeu() { const g = await modeloGuardado().catch(() => null); if (!g && !PERSONAGEM) return; try { recado(await troca(g || await buscaModelo(PERSONAGEM))); temTroca(!!g); } catch (e) { recado(String(e.message || e)); } }
 
 // ---------------------------------------------------------------- abrir
+/** abre uma folha por cima do jogo, sem a lista da pausa piscar antes dela */
+function porCima(id, a) { pausa(); if (!UI.menu) return; H.classList.add('direto'); abre(id, a); requestAnimationFrame(() => requestAnimationFrame(() => H.classList.remove('direto'))); }
 async function inicia(hot) {
-  criaMenu(); criaInterface(); criaComandos(); aplica(); CTL.ao.menu = pausa; CTL.ao.carta = () => { pausa(); if (UI.menu) abre('carta'); }; MENU.ao.loja = () => { pausa(); if (UI.menu) abre('loja'); }; MENU.ao.papo = (a) => { pausa(); if (UI.menu) abre('papo', a); }; if (PARAM.has('prova')) window.SOF = { JOG, coloca, VILA, MENU, NAVIO, UI, acesos, FAROIS, passo }; const sv = FOTO ? null : estadoSalvo(hot), direta = PARAM.get('zarpa'); if (window.claude?.hot?.snapshot) window.claude.hot.snapshot(() => (UI.jogando ? estado() : MENU.fase === 'casa' ? { v: 2, onde: 'casa' } : {}));
+  criaMenu(); criaInterface(); criaComandos(); aplica(); CTL.ao.menu = pausa; CTL.ao.carta = () => porCima('carta'); MENU.ao.loja = () => porCima('loja'); MENU.ao.papo = (a) => porCima('papo', a); if (PARAM.has('prova')) window.SOF = { JOG, coloca, VILA, MENU, NAVIO, UI, acesos, FAROIS, passo }; const sv = FOTO ? null : estadoSalvo(hot), direta = PARAM.get('zarpa'); if (window.claude?.hot?.snapshot) window.claude.hot.snapshot(() => (UI.jogando ? estado() : MENU.fase === 'casa' ? { v: 2, onde: 'casa' } : {}));
   if (FOTO) { TRAFEGO.liga = PARAM.has('frota'); const id = FICHAS[PARAM.get('navio')] ? PARAM.get('navio') : 'galeao'; MENU.aberto = false; MENU.fase = H.dataset.fase = 'jogo'; HORA.v = HORA.alvo = parseFloat(PARAM.get('hora') || '0'); tamanho(true); const p = carregaNavio(id); await montaIlha(); await montaNavio(id, p); cena.add(PIR.g); if (PARAM.has('veste')) veste(); const m = await import('./estudio.js'); coloca(-9, 4.5, -.4); RITMO.pressa = true; { const v = PARAM.get('ilha'), k = v ? ILHAS.findIndex((q) => q.n === v || String(q.i) === v || q.m === v) : 0; if (k > 0) { await viaja(k); navioAqui(); console.warn('ilha ' + ILHAS[k].n + ' ' + ILHAS[k].m); } } m.estudio({ passo, ESTADO, tempo: (v) => { t0 = v; } }); window.PRONTO = true; return; }
   requestAnimationFrame(quadro); if (sv && sv.onde === 'mundo' && mundo()) { MENU.pode = true; pegaCorpo().then(modeloMeu).catch(() => {}); await abreMundo(mundo().id); window.PRONTO = true; return; } if (sv && sv.onde === 'jogo' && mundo()) noMundoDe = mundo().id;
   if ((sv && sv.onde === 'jogo') || FICHAS[direta]) { MENU.pode = true; pegaCorpo().then(modeloMeu).catch(() => {}); await zarpa(direta || sv.navio, sv); window.PRONTO = true; return; }

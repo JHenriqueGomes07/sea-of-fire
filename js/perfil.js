@@ -76,6 +76,14 @@ export const MEDALHAS = [
   med('goela', 'Goela calada', 'Ponha o megalodonte para correr', 'barbatana', 300, (f) => [f.megalodonte || 0, 1]),
   med('kraken', 'Braço por braço', 'Livre o navio dos braços do kraken', 'polvo', 300, (f) => [f.kraken || 0, 1]),
   med('farois', 'Filho do faroleiro', 'Acenda os oito faróis', 'lampiao', 500, (f) => [f.farois || 0, 8]),
+  med('abordagem', 'Arpéus no ar', 'Aborde um navio e vença a luta no convés dele', 'gancho', 100, (f) => [f.abordagens || 0, 1]),
+  med('cofres', 'Chave do capitão', 'Abra o cofre de 5 capitães', 'chave', 250, (f) => [f.saques || 0, 5]),
+  med('porao', 'Porão cheio', 'Ponha 40 volumes de carga no seu porão', 'barril', 200, (f) => [f.volumes || 0, 40]),
+  med('palavra', 'Palavra de pirata', 'Deixe ir em paz a gente de 3 navios', 'mao', 150, (f) => [f.perdoou || 0, 3]),
+  med('bolso', 'Bolso fundo', 'Ganhe 5 mil moedas de ouro ao todo', 'bolsa', 250, (f) => [f.tesouro || 0, 5000]),
+  med('mercador', 'Bom de conta', 'Venda 30 volumes de carga na cidade', 'balanca', 200, (f) => [f.vendas || 0, 30]),
+  med('garimpo', 'Olho de gaivota', 'Cate 60 moedas perdidas pelo mundo', 'moeda', 150, (f) => [f.catadas || 0, 60]),
+  med('punho', 'Punho de pedra', 'Vença 10 brigas', 'punho', 150, (f) => [f.brigas || 0, 10]),
 ];
 
 // ---------------------------------------------------------------- navios
@@ -87,11 +95,11 @@ export const NAVIOS = [
 
 // ---------------------------------------------------------------- guardar e ler
 const hoje = () => Date.now();
-export const novoPirata = (nome, vis = {}) => ({ nome: String(nome || 'Capitão').trim().slice(0, 18) || 'Capitão', criado: hoje(), jogado: 0, vis, ouro: 100, comprado: [], feitos: {}, medalhas: {} });
+export const novoPirata = (nome, vis = {}) => ({ nome: String(nome || 'Capitão').trim().slice(0, 18) || 'Capitão', criado: hoje(), jogado: 0, vis, ouro: 100, cofre: 0, comprado: [], feitos: {}, medalhas: {} });
 const padrao = () => ({ v: 1, ativo: 0, piratas: [novoPirata('Capitão')], guilda: null, navio: 'galeao', hora: 0, visto: {} });
 function valida(d) {
   if (!d || d.v !== 1 || !Array.isArray(d.piratas) || !d.piratas.length) return padrao(); const b = Object.assign(padrao(), d);
-  b.piratas = d.piratas.slice(0, 4).map((p) => { const n = Object.assign(novoPirata(p && p.nome), p && typeof p === 'object' ? p : {}); n.nome = String(n.nome).slice(0, 18); for (const k of ['vis', 'feitos', 'medalhas']) if (!n[k] || typeof n[k] !== 'object') n[k] = {}; if (!Array.isArray(n.comprado)) n.comprado = []; n.ouro = Number.isFinite(n.ouro) ? max(0, floor(n.ouro)) : 0; if (!Number.isFinite(n.feitos.tesouro)) n.feitos.tesouro = MEDALHAS.reduce((t, m) => t + (n.medalhas[m.id] ? m.ouro : 0), 0); return n; });
+  b.piratas = d.piratas.slice(0, 4).map((p) => { const n = Object.assign(novoPirata(p && p.nome), p && typeof p === 'object' ? p : {}); n.nome = String(n.nome).slice(0, 18); for (const k of ['vis', 'feitos', 'medalhas']) if (!n[k] || typeof n[k] !== 'object') n[k] = {}; if (!Array.isArray(n.comprado)) n.comprado = []; n.ouro = Number.isFinite(n.ouro) ? max(0, floor(n.ouro)) : 0; n.cofre = Number.isFinite(n.cofre) ? max(0, floor(n.cofre)) : 0; if (!Number.isFinite(n.feitos.tesouro)) n.feitos.tesouro = MEDALHAS.reduce((t, m) => t + (n.medalhas[m.id] ? m.ouro : 0), 0); return n; });
   b.ativo = min(b.piratas.length - 1, max(0, b.ativo | 0)); if (!NAVIOS.some((n) => n.id === b.navio)) b.navio = 'galeao'; if (![0, 1, 2].includes(b.hora)) b.hora = 0; if (b.guilda && typeof b.guilda.nome !== 'string') b.guilda = null; return b;
 }
 export let PERFIL = padrao(); let guardou = true;

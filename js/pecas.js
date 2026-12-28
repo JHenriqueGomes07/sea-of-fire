@@ -25,7 +25,7 @@ export const mao = (cls = '') => svg('0 0 132 72', `<g stroke-linejoin="round" s
 export const vinheta = (cls = '') => svg('0 0 400 28', '<path d="M200 5L207.500 14L200 23L192.500 14Z"/><path d="M182 11.500L185 14L182 16.500L179 14ZM218 11.500L221 14L218 16.500L215 14Z"/><path d="M174 14C150 11.500 80 13 6 14C80 15 150 16.500 174 14ZM226 14C250 11.500 320 13 394 14C320 15 250 16.500 226 14Z"/><path d="M171 13C165 3 151 3 150 10C149.500 15 157 16.500 158.500 11.500C157 14.500 152.500 13.500 153 10C154 6 163 5.500 171 13ZM229 13C235 3 249 3 250 10C250.500 15 243 16.500 241.500 11.500C243 14.500 247.500 13.500 247 10C246 6 237 5.500 229 13Z"/>', ('vinheta ' + cls).trim());
 export const titulo = (t, tag = 'h2') => [h(tag, {}, t), vinheta()];
 /** lacre de medalha (0 a 19) */
-export const lacre = (i, cls = '') => h('i.lacre' + (cls ? '.' + cls : ''), { css: `background-position:${(i % 4) / 3 * 100}% ${Math.floor(i / 4) / 4 * 100}%` });
+export const lacre = (i, cls = '') => h('i.lacre' + (cls ? '.' + cls : ''), { css: `background-position:${(i % 4) / 3 * 100}% ${Math.floor(i / 4) / 6 * 100}%` });
 /** nota de 1 a 5 em losangos cheios e vazados */
 export const nota = (n, m = 5) => h('span.nota', { role: 'img', 'aria-label': `${n} de ${m}` }, svg(`0 0 ${m * 22} 20`, Array.from({ length: m }, (_, i) => `<path d="M${i * 22 + 10} 1.500L${i * 22 + 18.5} 10L${i * 22 + 10} 18.500L${i * 22 + 1.5} 10Z" ${i < n ? 'fill="currentColor"' : 'fill="none"'} stroke="currentColor" stroke-width="1.700" stroke-linejoin="round"/>`).join('')));
 /** laço de tinta em volta do que está escolhido */

@@ -8,10 +8,11 @@ import { rumo } from './rumo.js';
 import { desvia, espaco, EU } from './frota.js';
 import { Gente, NOMES, tiraPovo } from './povo.js';
 import { conversa, sai, PAPO } from './papo.js';
-import { poeAcaoNavio, tiraAcao, dispara, MIRAS, aviso, ACAO } from './acoes.js';
+import { poeAcaoNavio, tiraAcao, dispara, MIRAS, aviso, ACAO, LEVA } from './acoes.js';
 import { JOG } from './jogador.js';
 import { CASCO_N, lutaNoMar } from './feras.js';
 import { toca } from './som.js';
+import { FICHAS } from './estaleiro.js';
 const { sin, cos, min, max, abs, hypot, atan2, PI, random, floor } = Math, HP = PI / 2, sorte = (a, b) => a + random() * (b - a), volta = (a) => atan2(sin(a), cos(a));
 
 // ---------------------------------------------------------------- o chão do navio: casas de 30 cm ligadas entre si
@@ -19,8 +20,8 @@ let J = null; const GR = {}; const C = .3;
 /** passagens apertadas que a medida não ligou sozinha: dois pontos [x, altura, z] */
 const APERTOS = { chalupa: [[[.9, 3.74, 4.5], [.6, 3.76, 4.8]]] };
 export async function carregaConves() { J = await dados('conves'); }
-function grafo(id) {
-  if (GR[id]) return GR[id]; const u = cru(J[id]); const b = new Int16Array(u.buffer), F = NAVIO.f, fim = F.casco[1] - 1.2, L = []; for (let i = 0; i < b.length; i += 3) if (b[i + 1] * C < fim) L.push([b[i], b[i + 1], b[i + 2] / 100]);
+export function grafo(id) {
+  if (GR[id]) return GR[id]; const u = cru(J[id]); const b = new Int16Array(u.buffer), F = FICHAS[id], fim = F.casco[1] - 1.2, L = []; for (let i = 0; i < b.length; i += 3) if (b[i + 1] * C < fim) L.push([b[i], b[i + 1], b[i + 2] / 100]);
   const n = L.length, M = new Map(), k = (a, c) => a * 1000 + c; L.forEach((q, i) => { const e = M.get(k(q[0], q[1])); if (e) e.push(i); else M.set(k(q[0], q[1]), [i]); }); const viz = new Int32Array(n * 8).fill(-1), livre = new Uint8Array(n), em = (a, c, y, d = .37) => { const e = M.get(k(a, c)); if (e) for (const i of e) if (abs(L[i][2] - y) <= d) return i; return -1; }; const D = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
   for (let i = 0; i < n; i++) { const [a, c, y] = L[i]; D.forEach(([p, q], j) => { let v = em(a + p, c + q, y, j < 4 ? .37 : .5); if (j > 3 && v >= 0 && (em(a + p, c, y) < 0 || em(a, c + q, y) < 0)) v = -1; viz[i * 8 + j] = v; if (v >= 0) livre[i]++; }); }
   const G = GR[id] = { L, n, viz, livre, em, elos: new Map(), P: (i) => V3(L[i][0] * C, L[i][2], L[i][1] * C) };
@@ -28,15 +29,15 @@ function grafo(id) {
   for (const [x0, x1, R] of F.rampas) { const x = (x0 + x1) / 2, a = R[0], z = R[R.length - 1], s = Math.sign(z[0] - a[0]), i = perto(G, x, a[1], a[0] - s * .3, 1.2), j = perto(G, x, z[1], z[0] + s * .3, 1.2); if (i >= 0 && j >= 0 && i !== j) { const d = G.P(i).distanceTo(G.P(j)) * 1.1; for (const [p, q] of [[i, j], [j, i]]) { const e = G.elos.get(p) || []; e.push([q, d, p === i ? [V3(x, a[1], a[0]), V3(x, z[1], z[0])] : [V3(x, z[1], z[0]), V3(x, a[1], a[0])]]); G.elos.set(p, e); } } }
   return G;
 }
-function perto(G, x, y, z, lim = 3) { let m = -1, md = lim * lim; for (let i = 0; i < G.n; i++) { const q = G.L[i], dx = q[0] * C - x, dz = q[1] * C - z, dy = (q[2] - y) * 2.2, d = dx * dx + dz * dz + dy * dy; if (d < md) { md = d; m = i; } } return m; }
+export function perto(G, x, y, z, lim = 3) { let m = -1, md = lim * lim; for (let i = 0; i < G.n; i++) { const q = G.L[i], dx = q[0] * C - x, dz = q[1] * C - z, dy = (q[2] - y) * 2.2, d = dx * dx + dz * dz + dy * dy; if (d < md) { md = d; m = i; } } return m; }
 /** caminho mais curto entre dois pontos do navio, já alisado; null se não há */
-export function rota(de, ate) {
-  const G = grafo(NAVIO.id), a = perto(G, de.x, de.y, de.z), b = perto(G, ate.x, ate.y, ate.z); if (a < 0 || b < 0) return null; const n = G.n, g = new Float32Array(n).fill(1e9), f = new Float32Array(n), pai = new Int32Array(n).fill(-1), H = [a], pos = new Int32Array(n).fill(-1), [bx, bz] = G.L[b]; g[a] = 0; pos[a] = 0; const est = (i) => hypot(G.L[i][0] - bx, G.L[i][1] - bz) * C; f[a] = est(a);
+export function rota(de, ate, id = NAVIO.id) {
+  const G = grafo(id), a = perto(G, de.x, de.y, de.z), b = perto(G, ate.x, ate.y, ate.z); if (a < 0 || b < 0) return null; const n = G.n, g = new Float32Array(n).fill(1e9), f = new Float32Array(n), pai = new Int32Array(n).fill(-1), H = [a], pos = new Int32Array(n).fill(-1), [bx, bz] = G.L[b]; g[a] = 0; pos[a] = 0; const est = (i) => hypot(G.L[i][0] - bx, G.L[i][1] - bz) * C; f[a] = est(a);
   const sobe = (i) => { while (i) { const p = (i - 1) >> 1; if (f[H[p]] <= f[H[i]]) break; [H[p], H[i]] = [H[i], H[p]]; pos[H[p]] = p; pos[H[i]] = i; i = p; } }, desce = (i) => { for (;;) { let m = i; for (const c of [2 * i + 1, 2 * i + 2]) if (c < H.length && f[H[c]] < f[H[m]]) m = c; if (m === i) return; [H[m], H[i]] = [H[i], H[m]]; pos[H[m]] = m; pos[H[i]] = i; i = m; } };
   const ve = (i, v, d) => { const q = g[i] + d; if (q < g[v] - 1e-5) { g[v] = q; f[v] = q + est(v); pai[v] = i; if (pos[v] < 0) { pos[v] = H.length; H.push(v); } sobe(pos[v]); } }; let voltas = 0;
   while (H.length && voltas++ < 30000) { const i = H[0], u = H.pop(); pos[i] = -1; if (H.length) { H[0] = u; pos[u] = 0; desce(0); } if (i === b) break; for (let j = 0; j < 8; j++) { const v = G.viz[i * 8 + j]; if (v >= 0) ve(i, v, C * (j > 3 ? 1.414 : 1) * (G.livre[v] < 8 ? 1.5 : 1)); } const e = G.elos.get(i); if (e) for (const [v, d] of e) ve(i, v, d); }
   if (g[b] > 1e8) return null; const I = []; for (let i = b; i >= 0; i = pai[i]) I.unshift(i); const R = [], reto = (i, j) => { const p = G.L[i], q = G.L[j], m = Math.ceil(hypot(p[0] - q[0], p[1] - q[1]) * 2.2); for (let k = 1; k < m; k++) { const t = k / m, v = G.em(Math.round(p[0] + (q[0] - p[0]) * t), Math.round(p[1] + (q[1] - p[1]) * t), p[2] + (q[2] - p[2]) * t, .07); if (v < 0 || G.livre[v] < 5) return false; } return true; };
-  let i = 0; while (i < I.length - 1) { const e = G.elos.get(I[i]), l = e && e.find((q) => q[0] === I[i + 1] && !Array.prototype.includes.call(G.viz.subarray(I[i] * 8, I[i] * 8 + 8), I[i + 1])); if (l) { R.push(...l[2].map((v) => v.clone())); i++; R.push(G.P(I[i])); continue; } let j = min(I.length - 1, i + 40); while (j > i + 1 && !reto(I[i], I[j])) j--; i = j; R.push(G.P(I[i])); } return R;
+  let i = 0; while (i < I.length - 1) { const e = G.elos.get(I[i]), l = e && e.find((q) => q[0] === I[i + 1] && !Array.prototype.includes.call(G.viz.subarray(I[i] * 8, I[i] * 8 + 8), I[i + 1])); if (l) { R.push(...l[2].map((v) => { const c = v.clone(); c.rampa = true; return c; })); i++; R.push(G.P(I[i])); continue; } let j = min(I.length - 1, i + 40); while (j > i + 1 && !reto(I[i], I[j])) j--; i = j; R.push(G.P(I[i])); } return R;
 }
 
 // ---------------------------------------------------------------- serviços de cada navio: [jeito, x, z, altura do chão, para onde olha, medidas do jeito]
@@ -148,8 +149,8 @@ const ORDENS = {
 function paginaOrdens(g, volta_) {
   const N = NAVIO, faz = (k) => () => { sai(); ORDENS[k](g); return null; }, casco = Math.round(CASCO_N.v * 100), op = [], perigo = !N.atracado && !N.manobra && inimigo(420);
   if (PIL.briga) op.push({ t: 'Deixar o leme comigo', nota: 'A tripulação larga o leme e continua nos canhões.', faz: faz('larga') }); else if (perigo) op.push({ t: 'Combater', nota: 'Um marinheiro pega o leme, põe o navio de lado, e os outros atiram.', faz: faz('combate') });
-  if (N.atracado) op.push({ t: 'Levantar a âncora', nota: 'O navio sai do cais e as velas são soltas.', faz: faz('zarpa') }); else if (!N.manobra) { op.push(N.vela < .5 || TRIP.vela === 0 ? { t: 'Soltar as velas', nota: 'O navio ganha velocidade.', faz: faz('solta') } : { t: 'Recolher as velas', nota: 'O navio perde velocidade até parar.', faz: faz('recolhe') }); if (podeAtracar()) op.push({ t: 'Atracar no cais', nota: 'A tripulação encosta o navio e amarra as cordas.', faz: faz('atraca') }); }
-  if (!N.manobra) { const r = rumo(), q = r === null ? null : ILHAS[r]; op.push(PIL.q ? { t: 'Parar a viagem', nota: `A tripulação está levando o navio para ${PIL.q.n}.`, faz: faz('para') } : q ? { t: `Seguir para ${q.n}`, nota: 'A tripulação leva o navio até a ilha marcada na carta.', faz: faz('segue') } : { t: 'Seguir a carta', nota: 'Marque uma ilha na carta, e a tripulação leva o navio até lá.', faz: () => ({ ...paginaOrdens(g, volta_), fala: 'Abra a carta e marque uma ilha primeiro, capitão.' }) }); }
+  if (LEVA.preso()) op.push({ t: 'Soltar os arpéus', nota: 'Os seus homens voltam, e os dois navios se separam.', faz: () => { sai(); LEVA.soltar(); return null; } }); else if (N.atracado) op.push({ t: 'Levantar a âncora', nota: 'O navio sai do cais e as velas são soltas.', faz: faz('zarpa') }); else if (!N.manobra) { op.push(N.vela < .5 || TRIP.vela === 0 ? { t: 'Soltar as velas', nota: 'O navio ganha velocidade.', faz: faz('solta') } : { t: 'Recolher as velas', nota: 'O navio perde velocidade até parar.', faz: faz('recolhe') }); if (podeAtracar()) op.push({ t: 'Atracar no cais', nota: 'A tripulação encosta o navio e amarra as cordas.', faz: faz('atraca') }); }
+  if (!N.manobra && !N.amarra) { const r = rumo(), q = r === null ? null : ILHAS[r]; op.push(PIL.q ? { t: 'Parar a viagem', nota: `A tripulação está levando o navio para ${PIL.q.n}.`, faz: faz('para') } : q ? { t: `Seguir para ${q.n}`, nota: 'A tripulação leva o navio até a ilha marcada na carta.', faz: faz('segue') } : { t: 'Seguir a carta', nota: 'Marque uma ilha na carta, e a tripulação leva o navio até lá.', faz: () => ({ ...paginaOrdens(g, volta_), fala: 'Abra a carta e marque uma ilha primeiro, capitão.' }) }); }
   op.push(TRIP.fogo ? { t: 'Cessar fogo', nota: 'Os canhões só atiram com nova ordem.', faz: faz('cessa') } : { t: 'Fogo à vontade', nota: 'Os canhões atiram em quem atacar o navio.', faz: faz('fogo') }); if (casco < 98) op.push(TRIP.conserta ? { t: 'Conserto em andamento', nota: `O casco está em ${casco} de 100.`, valor: '…', faz: () => paginaOrdens(g, volta_) } : { t: 'Consertar o casco', nota: `O casco está em ${casco} de 100. Dá para consertar em alto-mar.`, faz: faz('conserta') });
   op.push(volta_ ? { t: 'Voltar', faz: volta_ } : { t: 'Descansar', nota: 'Nenhuma ordem por agora.', faz: () => sai() }); return { fala: g ? 'O que vai ser, capitão?' : 'A tripulação espera a sua ordem.', volta: volta_, op };
 }

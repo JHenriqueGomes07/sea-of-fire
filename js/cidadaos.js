@@ -59,17 +59,21 @@ export class Morador extends Gente {
   /** sentada ou encaixada num lugar: precisa se levantar antes de andar */
   get presa() { const j = this.jeito; return !!j && this.jw > .28 && (!!j.rec || !!JEITOS[j.k].senta); }
   conversa(v) { this.conv = v; if (v) { this.antes = this.prox || this.jeito; const J = this.antes && JEITOS[this.antes.k]; if (!(J && (J.senta || J === JEITOS.apoia))) this.faz(this.jeito && this.jeito.y ? { k: 'apoia', y: this.jeito.y, z: this.jeito.z, rec: this.jeito.rec } : 'nada'); } else { if (this.antes) this.faz(this.antes); this.antes = null; this.vira = this.base; this.atento = 3; this.papoT = 12; } }
-  /** fala: 'c' a saudação dela, 'a' e 'b' o que ela conta (voz própria); '@2.5' só mexe a boca por esse tempo */
-  diz(k, v = 1) { if (k[0] === '@' || !(CID.vozDela && CID.vozDela(this, k, v))) this.mexe(k[0] === '@' ? +k.slice(1) : 1 + (this.falas['cab'.indexOf(k)] || '').length * .05); }
+  /** fala: 'c' a saudação dela, 'a' e 'b' o que ela conta, ou outra fala gravada dela (PROPRIA, em ferramentas/cidade_falas.py); '@2.5' só mexe a boca por esse tempo; 'fecha@2.5' faz isso se não houver gravação */
+  diz(k, v = 1) { const [n, t] = k.split('@'); if (!n || !(CID.vozDela && CID.vozDela(this, n, v))) this.mexe(+t || 1 + (this.falas['cab'.indexOf(n)] || '').length * .05); }
   /** a altura do chão debaixo dela */
   pisa() { const r = chaoEm(this.p.x, this.yo, this.p.z, .62, 1.6); if (abs(r.y - this.yo) < 1.5) this.yo = r.y; }
 
+  /** o chão desta pessoa: folga até a parede, para onde sair dela, e quem está em volta (no navio é outro: tropa.js) */
+  fo(x, z) { return folga(x, z); }
+  sa(x, z, o) { return sai(x, z, o); }
+  viz(r) { return perto_(this, r); }
   // ---- andar: escolhe entre várias direções a que chega mais perto, sem bater em parede nem em gente
   guia(dt, a0, vq) {
     if ((this.tg -= dt) <= 0) {
-      this.tg = JUIZO.pensa[this.juizo] * (this.dC > 30 ? 2 : 1); const { p } = this, T = JUIZO.adiante[this.juizo], viz = perto_(this, 1.1 + (vq + 1) * T * .8), fim = this.cam && this.ic === this.cam.length - 1 && this.falta < 1.1; let m = -99, ma = a0;
+      this.tg = JUIZO.pensa[this.juizo] * (this.dC > 30 ? 2 : 1); const { p } = this, T = JUIZO.adiante[this.juizo], viz = this.viz(1.1 + (vq + 1) * T * .8), fim = this.cam && this.ic === this.cam.length - 1 && this.falta < 1.1; let m = -99, ma = a0;
       for (const k of ANG) {
-        const a = a0 + k, sx = sin(a), sz = cos(a); let s = cos(k) * 1.05 - abs(volta(a - this.dir)) * .11 - (k > 0 ? .03 : 0); if (!fim) { const f1 = folga(p.x + sx * .55, p.z + sz * .55), f2 = folga(p.x + sx * 1.15, p.z + sz * 1.15); s -= f1 < .14 ? 2.5 : f1 < .42 ? (.42 - f1) * 2 : 0; s -= f2 < .10 ? .7 : f2 < .35 ? (.35 - f2) * .9 : 0; }
+        const a = a0 + k, sx = sin(a), sz = cos(a); let s = cos(k) * 1.05 - abs(volta(a - this.dir)) * .11 - (k > 0 ? .03 : 0); if (!fim) { const f1 = this.fo(p.x + sx * .55, p.z + sz * .55), f2 = this.fo(p.x + sx * 1.15, p.z + sz * 1.15); s -= f1 < .14 ? 2.5 : f1 < .42 ? (.42 - f1) * 2 : 0; s -= f2 < .10 ? .7 : f2 < .35 ? (.35 - f2) * .9 : 0; }
         for (const q of viz) { const rx = q.p.x - p.x, rz = q.p.z - p.z, vx = sx * vq - q.vx, vz = sz * vq - q.vz, v2 = vx * vx + vz * vz, tc = v2 > 1e-3 ? cl((rx * vx + rz * vz) / v2, 0, T) : 0, dm = hypot(rx - vx * tc, rz - vz * tc), R = .66 + (q.cg || this.cg ? .12 : 0); if (dm < R) s -= (R - dm) / R * (2.1 - 1.2 * tc / T); }
         if (s > m) { m = s; ma = a; }
       } this.ga = ma; this.gs = m; this.freia = 1; for (const q of viz) { const rx = q.p.x - p.x, rz = q.p.z - p.z, d = hypot(rx, rz) || .01, f = (rx * sin(this.ga) + rz * cos(this.ga)) / d; if (f > .72 && d < 1.0) this.freia = min(this.freia, d < .62 ? .05 : (d - .5) * 1.9 * (q.v > .5 && f > .9 ? 1.4 : 1)); }
@@ -85,8 +89,8 @@ export class Morador extends Gente {
     const fixa = this.jeito && (this.jeito.rec || this.jeito.y || JEITOS[this.jeito.k].senta); if (this.conv && !fixa) al = atan2(this.eu.x - p.x, this.eu.z - p.z); else if (this.prosa && !fixa) al = atan2(this.alvo.x - p.x, this.alvo.z - p.z); else if (al === null && this.vira !== undefined && this.vira !== null) { al = this.vira; if (abs(volta(al - this.dir)) < .03) this.vira = null; }
     this.gv = 0; if (al !== null) { const g = volta(al - this.dir), m = dt * rapido * (this.juizo ? 1 : .8); { this.dir += cl(g * (quer ? 1 : min(1, dt * 5) / max(dt * rapido, 1e-3) * dt * rapido), -m, m); if (!quer) this.gv = min(1, abs(g) * 1.6); } }
     if (this.para > 0) this.para -= dt; this.v += (quer - this.v) * min(1, dt * (quer > this.v ? 4.5 : 8)); if (this.v < .01) this.v = 0;
-    const s = sin(this.dir), c = cos(this.dir); this.vx = s * this.v; this.vz = c * this.v; if (this.v > .02) { p.x += this.vx * dt; p.z += this.vz * dt; if (!(this.cam && this.falta < 1.1)) { const f = folga(p.x, p.z); if (f < .17) { const o = sai(p.x, p.z, SG); p.x += o[0] * (.17 - f) * min(1, dt * 12); p.z += o[1] * (.17 - f) * min(1, dt * 12); } } }
-    if (this.cam || G) for (const q of perto_(this, .5)) { const dx = p.x - q.p.x, dz = p.z - q.p.z, d = hypot(dx, dz) || .01, k = (.44 - d) * min(1, dt * 9); if (k > 0) { p.x += dx / d * k; p.z += dz / d * k; } }
+    const s = sin(this.dir), c = cos(this.dir); this.vx = s * this.v; this.vz = c * this.v; if (this.v > .02) { p.x += this.vx * dt; p.z += this.vz * dt; if (!(this.cam && this.falta < 1.1)) { const f = this.fo(p.x, p.z); if (f < .17) { const o = this.sa(p.x, p.z, SG); p.x += o[0] * (.17 - f) * min(1, dt * 12); p.z += o[1] * (.17 - f) * min(1, dt * 12); } } }
+    if (this.cam || G) for (const q of this.viz(.5)) { const dx = p.x - q.p.x, dz = p.z - q.p.z, d = hypot(dx, dz) || .01, k = (.44 - d) * min(1, dt * 9); if (k > 0) { p.x += dx / d * k; p.z += dz / d * k; } }
     if (this.cam && this.presa && !this.prox && !this.conv) this.faz('nada'); // sentada e com pressa: levanta
     // preso? tenta outro caminho; se nem assim, desiste e segue com o dia
     if (this.cam && (this.tp2 += dt) > 2) { const m = hypot(p.x - this.px, p.z - this.pz); this.tp2 = 0; this.px = p.x; this.pz = p.z; if (m < .35 && !quieta) { this.cam = null; this.dir += sorte(-1, 1); if (++this.tent > 3) { this.falhou = true; if (this.tent < 9 && !this.tem) { const q = perto(p.x, p.z, p.y); if (q >= 0) { const o = ponto(q); p.set(o.x, o.y, o.z); } } } } }
@@ -97,7 +101,7 @@ export class Morador extends Gente {
   // ---- a vida dela a cada quadro (dt já juntado conforme a distância)
   vive(dt) {
     this.t += dt * this.rit; this.jt = (this.jt || 0) + dt; this.eu.set(JOG.p.x, JOG.p.y + 1.6, JOG.p.z); this.d = hypot(this.eu.x - this.p.x, this.eu.y - 1.6 - this.p.y, this.eu.z - this.p.z);
-    const L = this.luta; if (L) { L.passo(dt); if (!this.tem) { this.yo = this.p.y; return; } } else { if (CID.sente) CID.sente(this, dt); if (!this.conv && !this.prosa) this.pensa(dt); } if (!this.tem) { if (this.guiaF) this.v = 0; else this.avanca(dt); return; }
+    const L = this.luta; if (L) { L.passo(dt); if (!this.tem) { this.yo = this.p.y; return; } } else { if (CID.sente && !this.marujo) CID.sente(this, dt); if (!this.conv && !this.prosa) this.pensa(dt); } if (!this.tem) { if (this.guiaF) this.v = 0; else this.avanca(dt); return; }
     if (this.prox) { this.jw = max(0, this.jw - dt * (this.jeito && this.jeito.rec ? 1.9 : 3)); if (!this.jw) { this.jeito = this.prox; this.prox = null; this.jt = 0; this.traz(); } } else this.jw = min(1, this.jw + dt * (this.jeito && this.jeito.rec ? 1.5 : 2.6));
     if (!this.luta) this.anda(dt); if ((this.ty -= dt) < 0 && (this.v > .05 || this.ty < -1)) { this.ty = this.dC < 25 ? .10 : .25; this.pisa(); } this.p.y += (this.yo - this.p.y) * min(1, dt * 11);
     if (this.falaT > 0) this.falaT -= dt; this.tp -= dt; if (this.tp < 0) this.tp = sorte(1.4, 5.4); this.uni.uPisca.value = this.jeito && this.jeito.k === 'dorme' ? 1 : this.tp < .15 ? sin(this.tp / .15 * PI) : 0; const f = this.falaT > 0 ? ss(0, .12, this.falaT) * ss(0, .1, this.falaL - this.falaT) : 0, tt = this.t * 9, B = this.uni.uBoca; B.value = max(0, B.value + (f * (.32 + .30 * sin(tt * 2.1) + .28 * sin(tt * 3.7 + 1)) - B.value) * min(1, dt * 24));
@@ -133,7 +137,7 @@ function livra(e, s) { if (!ocupado(e, s.x, s.z)) return; const a0 = random() * 
 let tCorpos = 0; const _d = V3();
 function corpos() {
   camera.getWorldDirection(_d); const L = []; for (const m of CID.L) { const dx = m.p.x - camera.position.x, dy = m.p.y - camera.position.y, dz = m.p.z - camera.position.z, d = hypot(dx, dy, dz); m.dC = d; if (m.dentro) { m.tira2(); continue; } const f = (dx * _d.x + dy * _d.y + dz * _d.z) / (d || 1); m.pri = d - (m.tem ? 5 : 0) + (f < .2 && d > 14 ? 30 : 0); if (d < VE * (m.tem ? 1.12 : 1)) L.push(m); else m.tira2(); }
-  L.sort((a, b) => a.pri - b.pri); const N = CABEM - 1; for (let i = N; i < L.length; i++) L[i].tira2(); for (let i = 0; i < min(N, L.length); i++) L[i].poeCorpo(); CID.corpos = min(N, L.length);
+  L.sort((a, b) => a.pri - b.pri); const N = CABEM - 1 - (CID.reserva || 0); for (let i = N; i < L.length; i++) L[i].tira2(); for (let i = 0; i < min(N, L.length); i++) L[i].poeCorpo(); CID.corpos = min(N, L.length);
 }
 // ---------------------------------------------------------------- montar e atualizar
 export async function carregaCidadaos() { const [d] = await Promise.all([dados('cidade_gente'), carregaCaminhos(), ...CID.antes.map((q) => q())]); D = d; }

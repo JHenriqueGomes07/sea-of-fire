@@ -33,7 +33,7 @@ function paginaComida(k, itens, inicio, fala, voz) {
 }
 function compra(k, i, itens, inicio) {
   const q = COMIDA[i], p = pirata(); if (k === 'rosa' && i === 'pao' && p.ouro < q.preco && VIDA.v < .5) { compraComida(i, true); som('compra'); toca('gente', 'morde', { v: .7 }); return paginaComida(k, itens, inicio, 'Sem moeda e machucado desse jeito? Coma. Na minha casa ninguém passa fome.', 'compra'); }
-  const r = compraComida(i), n = Math.round(VIDA.v * 100); som(r === 'ouro' || r === 'cheia' || r === 'sacola' ? 'volta' : 'compra'); if (r === 'comeu') toca('gente', i === 'ponche' || i === 'caldo' ? 'gole' : 'morde', { v: .8, atraso: .25 });
+  const r = compraComida(i), n = Math.round(VIDA.v * 100); som(r === 'ouro' || r === 'cheia' || r === 'sacola' ? 'volta' : 'compra'); if (r === 'comeu') toca('gente', q.gole ? 'gole' : 'morde', { v: .8, atraso: .25 });
   return paginaComida(k, itens, inicio, r === 'ouro' ? { rosa: 'Ih… faltou moeda. Os baús das ilhas estão cheios delas.', quincas: 'Fiado, só amanhã! Volte com umas moedinhas.' }[k] : r === 'cheia' ? 'Você está com a vida cheia, meu bem. Volte quando a fome bater.' : r === 'sacola' ? `Não cabe mais: a sacola leva até ${CABE} de cada.` : r === 'levou' ? `Obrigado, viu? ${q.nome} na sacola.` : `Come devagar, viu? Sua vida foi para ${n} de 100.`, r === 'ouro' ? 'falta' : r === 'comeu' || r === 'levou' ? 'compra' : null);
 }
 // ---------------------------------------------------------------- armas

@@ -17,6 +17,6 @@ export function paga() { const p = pirata(), q = recompensa(); if (p.ouro < q) r
 /** a cada quadro: com a Marinha longe, o povo vai esquecendo; e o cartaz na tela */
 export function atualizaCrime(dt, joga, vigiado) {
   const p = pirata(); if (joga && p.crime > 0) { quieto = vigiado ? 0 : quieto + dt; if (quieto > 45) { p.crime = max(0, p.crime - dt * .42); if (p.crime < 10) { p.crime = 0; salvaPerfil(); } } } pulsa = max(0, pulsa - dt); const r = round((p.crime || 0) / 5) * 5; if (r === visto) return; visto = r;
-  if (!el) { const hud = document.getElementById('hud'); if (!hud) return; hud.append(el = h('div', { id: 'procurado', hidden: true, role: 'status' }, h('b', {}, 'Procurado'), h('span.moedas', {}, ico('moeda'), el_n = h('i')))); } el.hidden = r < 10; el_n.textContent = r; if (pulsa > 0) { el.classList.remove('novo'); void el.offsetWidth; el.classList.add('novo'); }
+  if (!el) { const hud = document.getElementById('lado'); if (!hud) return; hud.append(el = h('div', { id: 'procurado', hidden: true, role: 'status' }, h('b', {}, 'Procurado'), h('span.moedas', {}, ico('moeda'), el_n = h('i')))); } el.hidden = r < 10; el_n.textContent = r; if (pulsa > 0) { el.classList.remove('novo'); void el.offsetWidth; el.classList.add('novo'); }
 }
 let el_n = null;

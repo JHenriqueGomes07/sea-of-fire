@@ -127,7 +127,7 @@ const FX = {};
 export const lutaNoMar = () => lutando() || LUTA.on; let MEG = null; const lutando = () => !!MEG && !['longe', 'sombra', 'some'].includes(MEG.est), VIDAS = { galeao: 10, bergantim: 8, chalupa: 6 }, DANO = { galeao: .16, bergantim: .20, chalupa: .25 }, INI = { prox: PARAM.has('fera') ? 6 : sorte(26, 40) }, BOCA_M = 12.4; // distância do meio do corpo até a boca
 function muda(b, e, T = 0) { b.est = e; b.t = 0; b.T = T; b.fez = 0; }
 const meioC = () => { const c = NAVIO.f && NAVIO.f.casco; return c ? (c[1] - c[0]) / 2 : 14; }; // metade do comprimento do casco
-const noMar = (c = 0) => !NAVIO.atracado && !NAVIO.manobra && (JOG.aBordo || hypot(JOG.p.x - NAVIO.x, JOG.p.z - NAVIO.z) < 60) && MAR.costa > (c || (MEG && MEG.est !== 'longe' ? 110 : 220));
+const noMar = (c = 0) => !NAVIO.atracado && !NAVIO.manobra && !NAVIO.amarra && (JOG.aBordo || hypot(JOG.p.x - NAVIO.x, JOG.p.z - NAVIO.z) < 60) && MAR.costa > (c || (MEG && MEG.est !== 'longe' ? 110 : 220));
 function sacode(rola, arfa, k = 1) { NAVIO.vb = cl(NAVIO.vb + rola, -.9, .9); NAVIO.va = cl(NAVIO.va + arfa, -.3, .3); NAVIO.vy = cl(NAVIO.vy + abs(rola) * 1.6, -2, 2); if (JOG.aBordo) CAM.tremor = max(CAM.tremor, k); }
 function estoura(x, z, f) { // a água explode em coroa: gotas grossas e um véu fino de borrifo
   const w = alturaMar(x, z), lv = Q.nome === 'leve' ? .4 : 1; for (let i = 0; i < 130 * lv; i++) { const a = random() * 6.283, r = 1 + random() * 4.5 * f, v = 2.5 + random() * 6.5; solta(GOTA, x + sin(a) * r, w + .1, z + cos(a) * r, sin(a) * v, 4 + random() * random() * 17 * f, cos(a) * v, 1.3 + random() * 1.1, .035 + random() * random() * .10, { grav: 9.8, ar: .28 }); }

@@ -1,9 +1,10 @@
 // Povoa uma ilha recém-montada: mato, pedras, conchas, galhos, acampamento, baús, corais e peixes.
 // É um gerador: a cada yield quem chama pode descansar e deixar o jogo desenhar um quadro.
-import { V3, Q } from './nucleo.js';
+import { THREE, V3, Q, MAGRO } from './nucleo.js';
+import { matTerreno } from './ilha.js';
 import { TAM, LUGAR, sorteio } from './mundo.js';
 import { OBJ, Conjunto, matriz } from './objetos.js';
-import { ESP, muda, plantasDoLago } from './mata.js';
+import { muda, plantasDoLago } from './mata.js';
 import { partes, caixa, ergue, alturaSolida, poeTronco } from './fisica.js';
 import { semeiaFundo } from './fundo.js';
 import { lampiao } from './cenario.js';
@@ -17,7 +18,10 @@ import { poeSereia } from './sereia.js';
 import { poeEsqueleto } from './esqueleto.js';
 import { poeLugar, giraLugar } from './lugar.js';
 import { naObra, poeObra } from './obras.js';
-const { cos, sin, PI, floor, min, max, hypot, round, sqrt } = Math;
+import { poeMoedas } from './moedas.js';
+const { cos, sin, PI, abs, floor, ceil, min, max, hypot, round, sqrt } = Math, RA = new THREE.Raycaster();
+/** altura do chão que se vê na tela (a malha é mais simples que o mapa de alturas); null se os dois não combinam ali */
+function desenho(l, x, z, h) { RA.set(V3(x, h + 1, z), V3(0, -1, 0)); RA.far = 2; let y = null; for (const o of l.pedacos) { if (o.material !== matTerreno) continue; o.updateMatrixWorld(true); const c = RA.intersectObject(o, false)[0]; if (c && (y === null || c.point.y > y)) y = c.point.y; } return y === null || abs(y - h) > .09 ? null : y; }
 /** fartura de cada tipo de mato: arbustos, folhas largas, samambaias, antúrios, bananeiras, flores, corais */
 const FARTURA = { tropical: [1, 1, 1, 1, 1, 1, 1], coqueiral: [.55, .7, .45, .5, .8, 1.5, 1.1], selva: [1.25, 1.7, 1.5, 1.6, 1.3, .8, .9], seco: [.55, .12, .10, .12, .05, .7, .9], cinzas: [.28, .1, .22, .1, 0, .15, .45] };
 const VIDA = { recife: 1.5, atol: 1.25, banco: .8, ilhote: .7, mangue: .55, vulcao: .6 };
@@ -53,6 +57,11 @@ export function* povoa(l, q, F, m) {
   // ---- a tripulação queimada guarda os baús e os faróis apagados
   { const k = sorteio(q.i * 131 + 7), guarda = (x, z, d0, d1, o) => { for (let i = 0; i < 40; i++) { const a = k() * 6.283, d = d0 + k() * (d1 - d0), px = x + sin(a) * d, pz = z + cos(a) * d, y = chao(px, pz); if (y > .7 && y < 40 && hypot(...m.inclinacao(px, pz, 1.5)) < .42 && !noLago(px, pz) && topo(px, pz).y < y + .3) return poeEsqueleto(px, pz, { careca: k() < .4, ...o }); } }; ba.forEach((b, i) => { if (i < 3) guarda(b[0], b[1], 2.5, 6); }); if (fa) for (let i = 0; i < 2; i++) guarda(fa.x, fa.z, 8, 15, { farol: q.i }); } yield* pausa();
   if (partes.length) { l.solidos.push(ergue()); partes.length = 0; } yield* pausa();
+  // ---- moedas perdidas: na areia, na beira da mata, em volta do acampamento, na margem do lago e um punhado escondido no ponto mais alto
+  { let pe = 0; const k = sorteio(q.i * 977 + 3), L = [], n = max(4, min(16, round(q.raio / 20))), perto = (x, z) => { const i = floor(x / 4), j = floor(z / 4); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const t of l.troncos.get((i + a) + ',' + (j + b)) || []) if (hypot(t.x - x, t.z - z) < t.r + .32) return true; return false; }, cabe = (x, z, d = 9) => { const h = chao(x, z); if (h < .7 || perto(x, z) || naObra(q.i, x, z, .5) || noLago(x, z, .2) || hypot(...m.inclinacao(x, z, 1)) > .42 || L.some((o) => hypot(o[0] - x, o[1] - z) < d)) return false; let me = 0; for (let i = 0; i < 4; i++) me += chao(x + (i < 2 ? i * 2.6 - 1.3 : 0), z + (i > 1 ? i * 2.6 - 6.5 : 0)) / 4; if (abs(me - h) > (MAGRO ? .08 : .2)) return false; const t = topo(x, z); if (t.y > h + .05) return false; pe = MAGRO ? h + .012 : desenho(l, x, z, h); return pe !== null; }, poeM = (x, z, nv) => L.push([x, z, pe, k() * 6.28, nv]), tenta = (v, fn, nv, d) => { for (let i = 0, c = 0; i < v * 110 && c < v; i++) { const p = fn(); if (p && cabe(p[0], p[1], d)) { poeM(p[0], p[1], nv()); c++; } } }, rnd = () => { const a = k() * 6.283, d = sqrt(k()) * rai; return [d * cos(a), d * sin(a)]; };
+    let al = null; for (let i = 0; i < 420; i++) { const p = rnd(), h = chao(p[0], p[1]); if (h > (al ? al[2] : 5) && hypot(...m.inclinacao(p[0], p[1], 1)) < .42) al = [p[0], p[1], h]; } if (al && cabe(al[0], al[1], 0)) poeM(al[0], al[1], 3); yield* pausa();
+    for (const a of ac) tenta(1, () => { const g = k() * 6.283, d = 2.2 + k() * 4; return [a[0] + sin(g) * d, a[1] + cos(g) * d]; }, () => 2, 2); for (const g of lagos) tenta(1, () => { const a = k() * 6.283, d = g.r + 1 + k() * 4; return [g.x + sin(a) * d, g.z + cos(a) * d]; }, () => (k() < .4 ? 2 : 1)); yield* pausa();
+    tenta(ceil(n * .9), () => { const p = rnd(); return linha(p[0], p[1], .9, 1.7) ? p : null; }, () => (k() < .3 ? 1 : 0)); yield* pausa(); if (mt) tenta(ceil(n * 1.1), () => { const p = rnd(), s = mata(p[0], p[1]); return s > .3 && chao(p[0], p[1]) > 1.6 ? p : null; }, () => (k() < .16 ? 3 : k() < .42 ? 2 : 1)); poeMoedas(l, L, min(n, ceil(L.length * .55))); } yield* pausa();
   // ---- lugares altos para as gaivotas
   for (let k = 0, c = 0; k < 60 && c < 5; k++) { const [x, z] = ponto(), t = topo(x, z); if (t.n > .8 && t.y > 3 && mata(x, z) < .4) { pouso(V3(x, t.y, z)); c++; } } yield* pausa();
   // ---- debaixo d'água

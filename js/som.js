@@ -26,7 +26,7 @@ export const SOM = { ctx: null, on: false, prova: null, vozes: 0, lacos: {}, fol
 let ctx = null, IND = null, quer = false; const BUF = {}, VEIO = {};
 
 // ---------------------------------------------------------------- carregar
-/** folhas com muitos minutos de voz: ficam sempre fechadas */ const LONGA = /^(cidade|musicos|tormenta|gente\d)$/;
+/** folhas com muitos minutos de voz: ficam sempre fechadas */ const LONGA = /^(cidade|musicos|tormenta|bordo|gente\d)$/;
 const NOMES = ['menu', 'mar', 'vento', 'assobio', 'folhas', 'fogo', 'noite', 'casco', 'caverna', 'cachoeira', 'riacho', 'proa', 'vela', 'fundo', 'passos', 'agua', 'ondas', 'navio', 'acoes', 'bichos', 'feras', 'taverna', 'sanfona', 'sereia', 'ossos', 'fauna', 'aves', 'criacao', 'gente', 'vozes', 'luta', 'chuva', 'garoa', 'telhado', 'vendaval', 'voragem', 'tufao', 'tormenta'];
 const pegaIndice = () => (VEIO.indice = VEIO.indice || arquivoSom('indice.json').then((r) => r.json()).then((j) => { IND = j; if (quer) ligaSom(); }));
 let dec = null; const abreMp3 = (a) => new Promise((ok, no) => { const p = dec.decodeAudioData(a, ok, no); if (p && p.catch) p.catch(no); });
@@ -207,7 +207,7 @@ GAIV.grita = (p) => { if (!SOM.on) return; const d = p.distanceTo(O.p); if (d < 
 const PISO = { areia: 'areia', mato: 'mato', madeira: 'doca', pedra: 'pedra', metal: 'pedra', pano: 'pano', agua: 'agua', fundo: 'agua' };
 const EV = {
   passo(f, tipo, vel = 1) {
-    let g = PISO[tipo] || 'areia', v = .40 + .125 * min(vel, 6.6), t = 1; const p = JOG.p; if (g === 'areia' && !JOG.corpo && p.y - U.uMare.value < .62) g = 'molhada'; if (g === 'doca' && JOG.corpo && JOG.corpo.nome === 'navio') g = vel > 3.2 ? 'conves_corre' : 'conves'; if (tipo === 'fundo') { v *= .55; t = .85; } if (tipo === 'metal') t = 1.2; if (vel > 5) t *= 1.04; v *= min(1.5, .55 + .45 * f);
+    let g = PISO[tipo] || 'areia', v = .40 + .125 * min(vel, 6.6), t = 1; const p = JOG.p; if (g === 'areia' && !JOG.corpo && p.y - U.uMare.value < .62) g = 'molhada'; if (g === 'doca' && JOG.corpo && (JOG.corpo.nome === 'navio' || JOG.corpo.nome === 'presa' || JOG.corpo.nome === 'passagem')) g = vel > 3.2 ? 'conves_corre' : 'conves'; if (tipo === 'fundo') { v *= .55; t = .85; } if (tipo === 'metal') t = 1.2; if (vel > 5) t *= 1.04; v *= min(1.5, .55 + .45 * f);
     toca('passos', g, { v: v * .95, t, var: .07, p, ref: 9 }); if (vel > 2.2) toca('passos', 'pano', { v: .16 + .05 * vel, p, ref: 6, var: .12 }); if ((g === 'doca' || g.startsWith('conves')) && random() < .10) toca('passos', 'tabua', { v: .5, p, ref: 5, var: .12, atraso: .03 });
   },
   pulo() { toca('passos', 'pano', { v: .9, p: JOG.p, ref: 7, t: .9 }); toca('acoes', 'esforco', { v: .42, p: JOG.p, ref: 6 }); },
@@ -230,6 +230,18 @@ Object.assign(EV, {
   /** o marujo toca o sino depressa: perigo no mar */ perigo() { if (JOG.aBordo) { const F = FI(), p = noNavio(F.sino[0], F.sino[1] + 1.7, F.sino[2] - .6).clone(); for (let i = 0; i < 6; i++) toca('navio', 'sino', { segue: () => p, ref: 26, v: .8 - i * .06, t: 1 + (4.3 - F.meia) * .16, var: .006, atraso: .5 + i * .34 + (i > 2 ? .5 : 0) }); } toca('tormenta', 'longe', { v: .85, t: .72, lp: 420 }); },
   quebra(p, tipo) { const q = { x: p.x, y: p.y, z: p.z }; toca('acoes', 'impacto', { p: q, ref: 26, v: .95, t: .86, var: .08 }); toca('navio', 'range', { p: q, ref: 16, v: 1.2, t: .62, var: .1, atraso: .05 }); if (tipo === 1) toca('tormenta', 'vaga', { p: q, ref: 24, v: .8, var: .08 }); },
   vaga(f) { const F = FI(), p = noNavio(0, 1.2, F.casco[1] - 1); toca('tormenta', 'vaga', { p: { x: p.x, y: p.y, z: p.z }, ref: 22, v: .45 + .65 * cl(f, 0, 1), t: 1.08 - .2 * cl(f, 0, 1), var: .07, lp: W.sala > .3 ? 900 : 0 }); if (random() < .5 * f) toca('navio', 'range', { p: { x: p.x, y: p.y, z: p.z }, ref: 13, v: .8, t: .72, atraso: .2, var: .1 }); },
+});
+/** ganchos, pranchas, cascos que se encostam, carga, chave e pavio */
+const fixo = (p) => ({ x: p.x, y: p.y, z: p.z }), PESO = { caixote: ['tabua', .88], saco: ['pano', .72], barrilete: ['tabua', .74] };
+Object.assign(EV, {
+  arpeu(f, p) { const q = fixo(p || JOG.p); if (f === 0) for (let i = 0; i < 4; i++) { toca('luta', 'vento', { p: q, ref: 14, v: .9, t: .72, var: .1, atraso: .16 * i }); toca('navio', 'corda', { p: q, ref: 12, v: .7, t: 1.15, var: .12, atraso: .16 * i + .05 }); } else if (f === 1) { toca('ossos', 'ferro', { p: q, ref: 20, v: 1.1, t: .8, var: .08 }); toca('feras', 'quebra', { p: q, ref: 12, v: .38, t: 1.5, var: .1 }); toca('navio', 'corda', { p: q, ref: 14, v: .8, atraso: .12 }); } else for (let i = 0; i < 3; i++) { toca('navio', 'corda', { p: q, ref: 14, v: .9, t: .85, var: .1, atraso: .18 * i }); toca('ossos', 'ferro', { p: q, ref: 14, v: .6, t: 1.1, atraso: .18 * i + .1 }); } },
+  prancha(p) { const q = fixo(p); toca('passos', 'queda', { p: q, ref: 18, v: 1.1, t: .78, var: .06 }); toca('passos', 'tabua', { p: q, ref: 16, v: 1.1, t: .7, var: .08, atraso: .04 }); toca('navio', 'range', { p: q, ref: 12, v: .7, t: 1.1, atraso: .22 }); },
+  encosta(p) { const q = fixo(p); toca('navio', 'zarpa', { p: q, ref: 32, v: 1.1, t: .74 }); toca('passos', 'queda', { p: q, ref: 30, v: 1.25, t: .52 }); toca('navio', 'range', { p: q, ref: 26, v: 1.2, t: .58, atraso: .08 }); toca('navio', 'range', { p: q, ref: 22, v: .9, t: .72, atraso: .7 }); toca('tormenta', 'vaga', { p: q, ref: 18, v: .5, t: 1.2, atraso: .15 }); },
+  chave() { toca('ossos', 'ferro', { p: JOG.p, ref: 6, v: .45, t: 1.7 }); toca('menu', 'trava', { v: .7, t: 1.1, atraso: .12 }); }, trancado() { toca('menu', 'trava', { v: .85, t: .85 }); toca('passos', 'tabua', { p: JOG.p, ref: 6, v: .5, t: 1.1, atraso: .06 }); },
+  carga(p, c = 'caixote') { const q = fixo(p), [g, t] = PESO[c] || PESO.caixote; toca('passos', g, { p: q, ref: 11, v: 1, t, var: .1 }); toca('passos', 'pano', { p: q, ref: 7, v: .7, atraso: .05 }); if (c !== 'saco') toca('passos', 'queda', { p: q, ref: 9, v: .5, t: 1.25, var: .1, atraso: .05 }); },
+  tibum(p) { const q = fixo(p); toca('agua', 'coluna', { p: q, ref: 26, v: .8, t: 1.15, var: .08 }); toca('agua', 'respingo', { p: q, ref: 16, v: .9, var: .1, atraso: .05 }); },
+  pavio(p) { const q = fixo(p); toca('acoes', 'fosforo', { p: q, ref: 12, v: 1.1 }); toca('acoes', 'fosforo', { p: q, ref: 12, v: .8, t: .8, atraso: .5 }); }, tique(p) { toca('menu', 'trava', { p: fixo(p), ref: 20, v: .5, t: 1.5 }); },
+  vitoria() { toca('luta', 'torcida', { p: JOG.p, ref: 16, v: 1 }); toca('luta', 'torcida', { p: JOG.p, ref: 16, v: .8, t: .92, atraso: .35 }); EV.sino(); },
 });
 NAVIO.aoJato = (f) => { if (SOM.on && W.dNavio < 60) EV.vaga(f); }; JOG.toca = VOZ.toca = toca; JOG.som = (nome, ...a) => { if (SOM.on && EV[nome]) EV[nome](...a); };
 

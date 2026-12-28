@@ -20,6 +20,8 @@ export function foraTroncos(p, r) { const i = Math.floor(p.x / 4), j = Math.floo
 // corpos que se mexem (navio, prancha): malha própria + objeto que diz onde ela está
 export const moveis = []; const _inv = new THREE.Matrix4(), _rl = new THREE.Ray(), _pt = new THREE.Vector3();
 export function poeMovel(m) { m.ligado = true; m.inv = new THREE.Matrix4(); moveis.push(m); return m; }
+/** um corpo que leva junto quem está em cima: guarda() antes de ele se mexer; leva(p) depois, que devolve quanto virou. rumo() = para onde ele aponta */
+export function carona(m, rumo) { m.ant = new THREE.Matrix4(); m.tem = false; m.ry = 0; m.guarda = () => { m.ant.copy(m.obj.matrixWorld).invert(); m.ry = rumo ? rumo() : 0; m.tem = true; }; m.leva = (p) => { if (!m.tem) return 0; _pt.copy(p).applyMatrix4(m.ant).applyMatrix4(m.obj.matrixWorld); p.copy(_pt); return rumo ? Math.atan2(Math.sin(rumo() - m.ry), Math.cos(rumo() - m.ry)) : 0; }; return m; }
 export function tiraMovel(m) { const i = moveis.indexOf(m); if (i >= 0) moveis.splice(i, 1); if (m) m.geo.dispose(); }
 /** o raio (de o, para d, até lim metros) passa perto desta caixa? */
 const cruza = (c, o, d, lim) => { for (const k of ['x', 'y', 'z']) { const a = o[k], b = a + d[k] * lim; if (Math.max(a, b) < c.min[k] || Math.min(a, b) > c.max[k]) return false; } return true; };

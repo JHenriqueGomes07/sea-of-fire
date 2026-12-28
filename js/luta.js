@@ -141,7 +141,7 @@ export class Lutador {
   passo(dt) {
     const e = this.e, A = this.contra, p = e.p; dt = min(dt, .1); this.dt = dt; this.t += dt; { const dx = A.p.x - p.x, dz = A.p.z - p.z; this.d = hypot(dx, dz) || .01; this.ang = atan2(dx, dz); } this.inv = max(0, this.inv - dt); this.dor = max(0, this.dor - dt * 3); this.alerta = max(0, this.alerta - dt); this.tD += dt; if (this.t - this.tSeg > 2.5) this.folego = min(this.N.folego, this.folego + dt * .7);
     const it = this.it; if (!it || it.next().done && this.it === it) { if (e.luta !== this) return; this.it = this.ronda(); } if (e.luta !== this) return;
-    this.vel.x += (this.quer.x - this.vel.x) * min(1, dt * 10); this.vel.z += (this.quer.z - this.vel.z) * min(1, dt * 10); p.x += this.vel.x * dt; p.z += this.vel.z * dt; if (this.raio) { const x = p.x - this.centro.x, z = p.z - this.centro.z, r = hypot(x, z); if (r > this.raio) { p.x = this.centro.x + x / r * this.raio; p.z = this.centro.z + z / r * this.raio; } } else { const f = folga(p.x, p.z); if (f < .28) { const o = sai(p.x, p.z, SG); p.x += o[0] * (.28 - f) * min(1, dt * 14); p.z += o[1] * (.28 - f) * min(1, dt * 14); } }
+    this.vel.x += (this.quer.x - this.vel.x) * min(1, dt * 10); this.vel.z += (this.quer.z - this.vel.z) * min(1, dt * 10); p.x += this.vel.x * dt; p.z += this.vel.z * dt; if (this.raio) { const x = p.x - this.centro.x, z = p.z - this.centro.z, r = hypot(x, z); if (r > this.raio) { p.x = this.centro.x + x / r * this.raio; p.z = this.centro.z + z / r * this.raio; } } else { const f = e.fo(p.x, p.z); if (f < .28) { const o = e.sa(p.x, p.z, SG); p.x += o[0] * (.28 - f) * min(1, dt * 14); p.z += o[1] * (.28 - f) * min(1, dt * 14); } }
     if (this.d < .74 && abs(A.p.y - p.y) < 1.4 && !this.deita) { const k = (.74 - this.d) * min(1, dt * 16), x = sin(this.ang), z = cos(this.ang); p.x -= x * k * .6; p.z -= z * k * .6; if (A.eu || A.e) { A.p.x += x * k * .4; A.p.z += z * k * .4; } }
     if (!this.deita) for (const o of BRIGAS) if (o !== this && !o.deita) { const x = p.x - o.e.p.x, z = p.z - o.e.p.z, q = hypot(x, z); if (q < 1.1 && q > .01) { const k = (1.1 - q) * min(1, dt * 6) / q; p.x += x * k; p.z += z * k; } }
     const g = volta(this.olha - e.dir), m = dt * this.giro; e.dir += cl(g, -m, m); e.v = hypot(this.vel.x, this.vel.z); e.vx = this.vel.x; e.vz = this.vel.z; A.olho(e.alvo); this.wc += (this.wq - this.wc) * min(1, dt * (this.wq > this.wc ? 17 : 8)); this.wr += (this.wrq - this.wr) * min(1, dt * (this.wrq > this.wr ? 22 : 7)); this.wd += ((this.def ? 1 : 0) - this.wd) * min(1, dt * (this.def ? 20 : 9)); this.molaV += (this.mola - this.molaV) * min(1, dt * (this.mola > this.molaV ? 10 : 26));
@@ -170,6 +170,7 @@ const disse = {}; const uma = (k, t) => { if (!disse[k]) { disse[k] = 1; aviso(t
 
 /** alguém que estava em paz levou um empurrão, um soco ou um golpe do pirata */
 export function provoca(e, h) {
+  if (e.marujo) return e.provocado(h);
   const emp = h.tipo === 'empurra', corte = h.tipo === 'corte'; if (e.presa && !e.prox) e.faz('nada', true); if (CID.t - (e.provT ?? -999) > 75) e.prov = 0; e.provT = CID.t; e.vendo = 4; if (e.mem) e.mem.trombou = CID.t;
   if (poupa(e)) { uma('poupa', 'Criança, velho e gente indefesa, não. Nisso o seu pirata não encosta a mão.'); if (!guardaE(e)) chamaGuardas(e.p, 1); if (e.crianca || /^(gravida|mae)$/.test(e.tipo) || !emp) foge(e, JOG.p.x, JOG.p.z); else { passoAtras(e, h, 1.1); CID.voz(e, 'esbarra', { sempre: true }); e.gesto('recusa', { ate: 2.4, cima: true }); } return 'esquiva'; }
   e.prov = (e.prov || 0) + (emp ? 1 : 2); e.raiva = min(3, (e.raiva || 0) + 1);
@@ -180,7 +181,7 @@ export function provoca(e, h) {
 }
 /** dá uns passos para trás, sem cair */
 function passoAtras(e, h, m) { if (e.prosa) separa(e.prosa, true); e.larga(); e.guiaF = null; e.empurrao = { x: h.sx, z: h.sz, v: 3.2, m }; e.des = { t: 0, T: .85, f: min(1, m / 1.6) }; e.para = .8; }
-CID.passo.push(function empurroes(dt) { for (const e of CID.L) { const q = e.empurrao; if (!q) continue; const k = q.v * dt; q.m -= k; q.v = max(0, q.v - dt * 5); if (folga(e.p.x + q.x * (k + .2), e.p.z + q.z * (k + .2)) > .2) { e.p.x += q.x * k; e.p.z += q.z * k; } if (q.m <= 0 || q.v <= .1) e.empurrao = null; } });
+CID.passo.push(function empurroes(dt) { for (const e of CID.L.concat(OUTROS)) { const q = e.empurrao; if (!q) continue; const k = q.v * dt; q.m -= k; q.v = max(0, q.v - dt * 5); if (e.fo(e.p.x + q.x * (k + .2), e.p.z + q.z * (k + .2)) > .2) { e.p.x += q.x * k; e.p.z += q.z * k; } if (q.m <= 0 || q.v <= .1) e.empurrao = null; } });
 /** o que a pessoa faz depois do empurrão: reclama, devolve, parte para cima ou vai embora */
 Lutador.prototype.empurrado = function* (h, briga_) {
   const e = this.e, B = coragem(e); this.largaTudo = true; this.est = 'sofre'; this.cai_(h.tipo === 'empurra' ? .9 : .7); this.calmo = true; yield* this.por(.95, (k) => { this.olha = this.ang; this.giro = 3; const v = (h.tipo === 'empurra' ? 3.4 : 2.2) * (1 - ss(0, .7, k)); this.quer.set(h.sx * v, 0, h.sz * v); }); this.wrq = 0; this.est = ''; const p = e.prov || 1;
@@ -221,7 +222,7 @@ function guardasPasso(dt) {
 
 // ---------------------------------------------------------------- vencer, perder e o que vem depois
 function ganhou(L) {
-  const b = briga(), e = L.e; b.vit = (b.vit || 0) + 1; feito('brigas'); experiencia(14 + 11 * L.n); salvaPerfil(); if (guardaE(e)) { comete(40); aviso('Você derrubou um guarda do Rei! A recompensa pela sua cabeça subiu.'); } else aviso(um([`${e.nome} beijou o chão!`, `${e.nome} não quer mais briga.`, `${e.nome} desistiu. A rua é sua.`])); if (L.aoGanhar) L.aoGanhar(L);
+  const b = briga(), e = L.e; b.vit = (b.vit || 0) + 1; feito('brigas'); experiencia((e.marujo ? 6 : 14) + 11 * L.n * (e.marujo ? .6 : 1)); salvaPerfil(); if (e.marujo) { /* quem conta é a abordagem */ } else if (guardaE(e)) { comete(40); aviso('Você derrubou um guarda do Rei! A recompensa pela sua cabeça subiu.'); } else aviso(um([`${e.nome} beijou o chão!`, `${e.nome} não quer mais briga.`, `${e.nome} desistiu. A rua é sua.`])); if (L.aoGanhar) L.aoGanhar(L);
 }
 function depoisDaBriga(L, como) { const e = L.e; e.prov = 0; e.provT = CID.t; if (como === 'perdeu') { e.mem.apanhou = CID.t; foge(e, JOG.p.x, JOG.p.z, [4, 8]); } }
 /** o pirata caiu: tudo escurece e ele acorda ali mesmo, com metade da vida. PALCO.cortina vem de principal.js */
@@ -235,11 +236,16 @@ CORPO.caiu = (p) => {
 const EU = { p: JOG.p }, AL = []; let nAL = -1; const alvoDe = (e) => e.alvo_ || (e.alvo_ = { p: e.p, e, raio: .28, get hostil() { const L = e.luta; return !!L && L.contra === PIRATA && !L.fora && !L.quieto; }, get armado() { return !!e.luta && !!e.luta.arma; }, leva(h) { ROLO.bateuEm = CID.t; if (e.luta && !(e.luta.quieto && e.luta.contra === PIRATA)) return e.luta.leva(h); if (e.luta) e.luta.acaba('troca'); return provoca(e, h); } });
 ADVERS.push(() => { if (!CID.ok || CID.dormindo) { AL.length = 0; return AL; } if (nAL === CID.n) return AL; nAL = CID.n; AL.length = 0; for (const e of vizinhos(EU, 6)) if (e.cidadao && e.tem && !e.dentro && !(e.luta && e.luta.fora)) AL.push(alvoDe(e)); return AL; });
 const segueLuta = () => { const a = CORPO.alvo; return a && a.e && hypot(a.p.x - JOG.p.x, a.p.z - JOG.p.z) < 6 ? a.p : null; };
-CID.passo.push(function brigas_(dt) {
+/** gente que briga e não é da cidade: a tripulação dos navios (tropa.js) */
+export const OUTROS = [];
+const passoBrigas_ = (dt) => {
   dt = min(dt, .1); for (let i = AGENDA.length - 1; i >= 0; i--) { const q = AGENDA[i]; if ((q.t -= dt) <= 0) { AGENDA.splice(i, 1); q.f(); } } const a = CORPO.alvo, L = a && a.e ? a.e.luta : null; if (L && !L.fora) { LUTA.on = true; LUTA.chamas = 0; LUTA.nome = `${L.e.nome} · nível ${L.n}`; LUTA.v = max(0, L.vida / L.cheia); LUTA.briga = true; if (!CAM.segue) { CAM.segue = segueLuta; CAM.segueA = .5; CAM.segueR = 2.3; CAM.tS = 0; } } else if (LUTA.briga) { LUTA.briga = false; LUTA.on = false; if (CAM.segue === segueLuta) { CAM.segue = null; CAM.segueA = CAM.segueR = 0; } }
   // a roda de curiosos acompanha a briga
   const meus = [...BRIGAS].filter((q) => !q.quieto && !q.treino && (q.contra === PIRATA || q.contra.e)); if (ROLO.on) { if (meus.length) { let x = 0, y = 0, z = 0; for (const q of meus) { x += (q.e.p.x + q.contra.p.x) / 2; y += q.e.p.y; z += (q.e.p.z + q.contra.p.z) / 2; } const n = meus.length; ROLO.c.lerp(_a.set(x / n, y / n, z / n), min(1, dt * 1.2)); ROLO.parou = 0; } else if ((ROLO.parou += dt) > 1.4) soltaPlateia(true);
     if ((ROLO.tv -= dt) < 0 && ROLO.L.length) { ROLO.tv = sorte(1.5, 3.4); const e = um(ROLO.L); if (e.pl && e.pl.la) { e.gesto(um(GENTE_G), { ate: sorte(1.2, 2.2), cima: true }); if (sim(.6)) CID.voz(e, 'torce'); } } for (const e of ROLO.L) { if (!e.alvo) e.alvo = V3(); e.alvo.set(ROLO.c.x, ROLO.c.y + 1.2, ROLO.c.z); if (e.pl && e.pl.la && (e.pl.t -= dt) < 0) { e.pl.t = sorte(2.5, 7); if (!e.ges) e.gesto(um(GENTE_G), { ate: sorte(1, 2.2), cima: true }); } } if (ROLO.L.length > 2 && (ROLO.ts -= dt) < 0) { ROLO.ts = 3.1; toca('luta', 'torcida', { p: ROLO.c.clone(), ref: 9, v: min(1, .22 + ROLO.L.length * .07) }); } }
   guardasPasso(dt); for (const q of BRIGAS) { const d = hypot(q.e.p.x - q.contra.p.x, q.e.p.z - q.contra.p.z); if (q.contra === PIRATA && !q.fora && (d > (guardaE(q.e) ? 40 : 17) || JOG.modo !== 'chao' && d > 6)) { const e = q.e; q.acaba('largou'); if (!guardaE(e)) CID.voz(e, 'venceu', { sempre: true }); } }
-});
+};
+CID.passo.push(passoBrigas_);
+/** no mar a cidade dorme: quem briga no navio move o relógio e as brigas */
+export function passoBrigas(dt) { CID.t += dt; CID.n++; for (const f of CID.passo) if (f.name === 'empurroes') f(dt); passoBrigas_(dt); }
 void PI;
